@@ -1,0 +1,12 @@
+node_modules
+.next
+out
+data
+.npm-cache
+.env*
+!.env.example
+*.log
+
+.vercel
+.env*
+shots/
