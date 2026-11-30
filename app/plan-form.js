@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { postJSON } from '@/lib/fetcher';
 
 const GOAL_TYPES = [
   { value: 'exam', label: '考试（期末 / 考研）' },
@@ -39,10 +40,16 @@ export default function PlanForm() {
     weekend_hours: 5,
     disabled_weekdays: [3],
     weak_points: '定积分换元，级数收敛判断，线代特征值',
+    conditions: '',
     ability: 3,
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [canRetry, setCanRetry] = useState(false);
+  const [smart, setSmart] = useState('');
+  const [parsing, setParsing] = useState(false);
+  const [parsed, setParsed] = useState(null);
+  const [parseError, setParseError] = useState('');
 
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -54,36 +61,134 @@ export default function PlanForm() {
         : [...f.disabled_weekdays, d].sort((a, b) => a - b),
     }));
 
-  async function submit(e) {
-    e.preventDefault();
+  // 前端先挡一遍，不用等服务端返回才知道填错了
+  function validate() {
+    if (!form.title.trim()) return '先给这个目标起个名字';
+
+    const days = Number(form.total_days);
+    if (!Number.isInteger(days) || days < 7 || days > 120) {
+      return '总天数要在 7–120 天之间';
+    }
+
+    const wd = Number(form.workday_hours);
+    const we = Number(form.weekend_hours);
+    if (!(wd >= 0.5 && wd <= 12)) return '工作日时长要在 0.5–12 小时之间';
+    if (!(we >= 0.5 && we <= 12)) return '周末时长要在 0.5–12 小时之间';
+
+    if (form.disabled_weekdays.length >= 6) return '不能把 6 天及以上都设为不能学';
+
+    return '';
+  }
+
+  async function runGenerate() {
+    const problem = validate();
+    if (problem) {
+      setError(problem);
+      setCanRetry(false);
+      return;
+    }
+
     setLoading(true);
     setError('');
+    setCanRetry(false);
 
     try {
-      const res = await fetch('/api/plan', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...form,
-          total_days: Number(form.total_days),
-          workday_hours: Number(form.workday_hours),
-          weekend_hours: Number(form.weekend_hours),
-          ability: Number(form.ability),
-          weak_points: form.weak_points.split(/[,，、\s]+/).filter(Boolean),
-        }),
+      const data = await postJSON('/api/plan', {
+        ...form,
+        total_days: Number(form.total_days),
+        workday_hours: Number(form.workday_hours),
+        weekend_hours: Number(form.weekend_hours),
+        ability: Number(form.ability),
+        weak_points: form.weak_points.split(/[,，、\s]+/).filter(Boolean),
+        conditions: form.conditions,
       });
 
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '生成失败');
       router.push(`/plan/${data.id}`);
     } catch (err) {
       setError(err.message);
+      setCanRetry(true);
       setLoading(false);
     }
   }
 
+  async function parseGoal() {
+    const text = smart.trim();
+    if (text.length < 4 || parsing) return;
+
+    setParsing(true);
+    setParseError('');
+    setParsed(null);
+
+    try {
+      const res = await fetch('/api/parse-goal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      }).then((r) => r.json());
+
+      if (!res || res.error) throw new Error(res?.error || '识别失败');
+
+      setForm((f) => ({
+        ...f,
+        title: res.title || f.title,
+        goal_type: res.goal_type || f.goal_type,
+        description: `${res.description || f.description}。原话：${text}`.slice(0, 160),
+        total_days: res.total_days || f.total_days,
+        workday_hours: res.workday_hours || f.workday_hours,
+        weekend_hours: res.weekend_hours || f.weekend_hours,
+        weak_points: (res.weak_points || []).join('，'),
+        conditions: res.conditions || f.conditions,
+      }));
+
+      setParsed(res);
+    } catch (err) {
+      setParseError(err.message);
+    } finally {
+      setParsing(false);
+    }
+  }
+
+  function submit(e) {
+    e.preventDefault();
+    runGenerate();
+  }
+
   return (
     <form onSubmit={submit}>
+      <div className="smart-box">
+        <label className="smart-label" htmlFor="smart">用你自己的话说说</label>
+        <textarea
+          id="smart"
+          rows={3}
+          value={smart}
+          onChange={(e) => setSmart(e.target.value)}
+          placeholder="例：四级考了两次都没过，听力最差，12 月 14 号考试，每天只能晚上学一小时"
+        />
+        <div className="smart-foot">
+          <span className="muted">写清楚考试时间、每天能学多久、哪块最弱，排出来更准</span>
+          <button
+            className="btn-sm"
+            type="button"
+            onClick={parseGoal}
+            disabled={parsing || smart.trim().length < 4}
+          >
+            {parsing ? '识别中…' : '帮我识别'}
+          </button>
+        </div>
+
+        {parseError && <div className="error-inline">{parseError}</div>}
+
+        {parsed && (
+          <div className="smart-result">
+            <b>{parsed.title}</b>
+            <span>{parsed.total_days} 天</span>
+            <span>工作日 {parsed.workday_hours}h</span>
+            <span>周末 {parsed.weekend_hours}h</span>
+            {parsed.weak_points?.length > 0 && <span>薄弱：{parsed.weak_points.join('、')}</span>}
+          </div>
+        )}
+      </div>
+
       <div className="field">
         <label htmlFor="title">学习目标</label>
         <input
@@ -192,6 +297,20 @@ export default function PlanForm() {
       </div>
 
       <div className="field">
+        <label htmlFor="cond">你的条件 / 习惯（很重要）</label>
+        <textarea
+          id="cond"
+          rows={3}
+          value={form.conditions}
+          onChange={(e) => set('conditions', e.target.value)}
+          placeholder="例：在家练，只有瑜伽垫和一对哑铃；不跑步（膝盖不好）；平时做俯卧撑和深蹲；不喜欢跳操"
+        />
+        <p className="field-hint">
+          写清楚：在哪儿练、有什么器材、哪些动作不能做、平时习惯做什么。AI 只会用这里允许的内容。
+        </p>
+      </div>
+
+      <div className="field">
         <label htmlFor="ability">自评能力：{form.ability} / 5</label>
         <input
           id="ability"
@@ -209,7 +328,16 @@ export default function PlanForm() {
         {loading ? '生成中…（10–30 秒）' : '生成计划'}
       </button>
 
-      {error && <div className="error-inline">{error}</div>}
+      {error && (
+        <div className="error-inline">
+          {error}
+          {canRetry && (
+            <button type="button" className="retry" onClick={runGenerate} disabled={loading}>
+              重试
+            </button>
+          )}
+        </div>
+      )}
       {loading && (
         <p className="muted" style={{ marginTop: '10px' }}>
           模型要先分阶段，再逐阶段排节奏，稍等。

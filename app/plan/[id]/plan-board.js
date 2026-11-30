@@ -1,22 +1,29 @@
-'use client';
+﻿'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { postJSON } from '@/lib/fetcher';
 
 const LABEL = {
   none: '○ 未做',
   done: '✓ 完成',
-  skipped: '– 跳过',
-  pushed: '→ 推迟',
 };
 
-// 点一下循环：未做 → 完成 → 跳过 → 推迟 → 未做
+// 历史数据里的 skipped / pushed 一律按"未做"看待
+const view = (s) => (s === 'done' ? 'done' : 'none');
+
+// 点一下：未做 ⇄ 完成
 const NEXT = {
   none: 'done',
-  done: 'skipped',
-  skipped: 'pushed',
-  pushed: 'none',
+  done: 'none',
 };
+
+function levelName(load) {
+  const v = Number(load) || 1;
+  if (v <= 0.75) return '轻松';
+  if (v <= 1.1) return '标准';
+  return '加强';
+}
 
 function todayISO() {
   const d = new Date();
@@ -31,7 +38,7 @@ function weekIndexFor(plan, weeks) {
   return Math.min(weeks, Math.max(1, Math.floor(diff / 7) + 1));
 }
 
-export default function PlanBoard({ planId, plan, initialCheckins, initialReports }) {
+export default function PlanBoard({ planId, plan, initialCheckins, initialReports, staleWeeks = [] }) {
   const [marks, setMarks] = useState(() => {
     const m = {};
     for (const c of initialCheckins) m[`${c.date}#${c.task_index}`] = c.status;
@@ -43,8 +50,7 @@ export default function PlanBoard({ planId, plan, initialCheckins, initialReport
   const weeks = Math.max(1, Math.ceil(plan.goal.total_days / 7));
   const [week, setWeek] = useState(() => {
     // 优先停在"已经有复盘"的最新一周，否则停在当前周
-    const withReport = initialReports.map((r) => r.week_index).sort((a, b) => b - a)[0];
-    return withReport || weekIndexFor(plan, weeks);
+    return weekIndexFor(plan, weeks);
   });
   const [reports, setReports] = useState(() => {
     const m = {};
@@ -53,7 +59,20 @@ export default function PlanBoard({ planId, plan, initialCheckins, initialReport
   });
   const [generating, setGenerating] = useState(false);
   const [reportError, setReportError] = useState('');
+  const activeDays = plan.days.filter((d) => !d.disabled).length || 1;
+  const avgHours = Math.round(((plan.stats?.total_capacity || 0) / activeDays) * 10) / 10;
   const [applying, setApplying] = useState(false);
+  const [applyMsg, setApplyMsg] = useState('');
+
+  useEffect(() => {
+    try {
+      const msg = sessionStorage.getItem('apply_msg');
+      if (msg) {
+        setApplyMsg(msg);
+        sessionStorage.removeItem('apply_msg');
+      }
+    } catch { /* 忽略 */ }
+  }, []);
   const [applyError, setApplyError] = useState('');
 
   const total = useMemo(
@@ -69,7 +88,7 @@ export default function PlanBoard({ planId, plan, initialCheckins, initialReport
   async function cycle(day, index, task) {
     const key = `${day.date}#${index}`;
     const current = marks[key] || 'none';
-    const status = NEXT[current];
+    const status = NEXT[view(current)] || 'done';
 
     // 先更新界面，失败再回滚
     setMarks((m) => {
@@ -83,21 +102,12 @@ export default function PlanBoard({ planId, plan, initialCheckins, initialReport
     setError('');
 
     try {
-      const res = await fetch(`/api/plans/${planId}/checkin`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          date: day.date,
-          taskIndex: index,
-          status,
-          actualHours: status === 'done' ? task.estimated_hours : null,
-        }),
+      await postJSON(`/api/plans/${planId}/checkin`, {
+        date: day.date,
+        taskIndex: index,
+        status,
+        actualHours: status === 'done' ? task.estimated_hours : null,
       });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || '保存失败');
-      }
     } catch (err) {
       setError(err.message);
       setMarks((m) => {
@@ -109,6 +119,17 @@ export default function PlanBoard({ planId, plan, initialCheckins, initialReport
     } finally {
       setPending('');
     }
+
+      // 改的是正在看的这一周 → 过一会儿重算周报
+      const wkStart = weekStartDate(plan, week);
+      const wkEnd = weekEndDate(plan, week);
+      if (wkStart && day.date >= wkStart && day.date <= wkEnd) {
+        if (reportTimer.current) clearTimeout(reportTimer.current);
+        reportTimer.current = setTimeout(() => {
+          autoRef.current[week] = true;
+          generateWeekReport();
+        }, 2500);
+      }
   }
 
   async function generateWeekReport() {
@@ -116,13 +137,7 @@ export default function PlanBoard({ planId, plan, initialCheckins, initialReport
     setReportError('');
 
     try {
-      const res = await fetch(`/api/plans/${planId}/report`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ weekIndex: week }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '生成失败');
+      const data = await postJSON(`/api/plans/${planId}/report`, { weekIndex: week });
       setReports((m) => ({ ...m, [data.weekIndex]: data }));
     } catch (err) {
       setReportError(err.message);
@@ -131,12 +146,39 @@ export default function PlanBoard({ planId, plan, initialCheckins, initialReport
     }
   }
 
+  // 这一周过完了就自动生成，不用手动点
+  const autoRef = useRef({});
+  const reportTimer = useRef(null);
+
+  useEffect(() => {
+    if (generating) return;
+    if (autoRef.current[week]) return;
+
+    const start = weekStartDate(plan, week);
+    if (!start || start > todayStr()) return; // 还没开始的那一周不生成
+
+    const existing = reports[week];
+    const stale = staleWeeks.includes(week);
+    if (existing) {
+      const end = weekEndDate(plan, week);
+      const ongoing = end >= todayStr();
+      const age = Date.now() - new Date(existing.created_at || 0).getTime();
+      // 数据变了一定重算；否则：已结束的周不动，本周超过 10 分钟才刷新
+      if (!stale && (!ongoing || age < 10 * 60 * 1000)) return;
+    }
+
+    autoRef.current[week] = true;
+    generateWeekReport();
+  }, [week, reports, generating, staleWeeks]);
+
   const percent = total ? Math.round((done / total) * 100) : 0;
   const current = reports[week];
 
-  async function applyAdjustment(factor) {
+  async function applyAdjustment(factor, load) {
     const ok = window.confirm(
-      `任务量 ×${factor} 会重排明天之后的计划，并清除未来的打卡记录。继续？`,
+      load
+        ? `把每日任务量设为「${levelName(load)}」？明天起的安排会重排，未来的打卡记录会清除。`
+        : `任务量 ×${factor} 会重排明天之后的计划，并清除未来的打卡记录。继续？`,
     );
     if (!ok) return;
 
@@ -144,13 +186,15 @@ export default function PlanBoard({ planId, plan, initialCheckins, initialReport
     setApplyError('');
 
     try {
-      const res = await fetch(`/api/plans/${planId}/apply`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ factor }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '重排失败');
+      const res = await postJSON(`/api/plans/${planId}/apply`, load ? { load } : { factor });
+      try {
+        sessionStorage.setItem(
+          'apply_msg',
+          res.tomorrow
+            ? `已调整：${res.from_date} 起 每天约 ${res.tomorrow.hours} 小时（那天 ${res.tomorrow.tasks} 项）`
+            : `已调整：从 ${res.from_date} 起生效`,
+        );
+      } catch { /* 忽略 */ }
       // 让服务端重新渲染，拿到新计划
       window.location.reload();
     } catch (err) {
@@ -162,21 +206,19 @@ export default function PlanBoard({ planId, plan, initialCheckins, initialReport
   return (
     <div className="wrap">
       <header className="head">
-        <div>
-          <Link className="back" href="/">← 返回</Link>
-          <h1>{plan.goal.title}</h1>
-          <p className="sub">
-            {plan.goal.start_date} 起 · {plan.goal.total_days} 天 · {plan.available_days} 个学习日 ·{' '}
-            {plan.goal.workday_hours}h/工作日 · {plan.goal.weekend_hours}h/周末
-          </p>
-        </div>
-        <span className="badge">已完成 {done} / {total}</span>
+        <Link className="back" href="/">← 返回</Link>
+        <h1>{plan.goal.title}</h1>
+        <p className="sub">
+          {plan.goal.start_date} 起 · {plan.goal.total_days} 天 · {plan.available_days} 个学习日
+          <br />
+          工作日 {plan.goal.workday_hours}h · 周末 {plan.goal.weekend_hours}h
+        </p>
       </header>
 
-      <div className="card">
+      <div className="card" id="adjust">{applyMsg && <div className="apply-msg">{applyMsg}</div>}
         <div className="progress"><div style={{ width: `${percent}%` }} /></div>
-        <div className="stats" style={{ marginTop: '14px' }}>
-          <div className="stat"><b>{percent}%</b><span>完成度</span></div>
+        <p className="progress-text">已完成 <b>{done}</b> / {total} · {percent}%</p>
+        <div className="stats" style={{ marginTop: '12px' }}>
           <div className="stat"><b>{plan.stats.total_tasks}</b><span>任务数</span></div>
           <div className="stat"><b>{plan.stats.total_hours.toFixed(1)} h</b><span>计划时长</span></div>
           <div className="stat"><b>{Math.round(plan.stats.utilization)}%</b><span>时间利用率</span></div>
@@ -251,18 +293,27 @@ export default function PlanBoard({ planId, plan, initialCheckins, initialReport
         )}
 
         <div className="apply-manual">
-          <span className="muted">手动调整每日任务量（明天起，相对当前）：</span>
-          {[0.6, 0.8, 1.2].map((f) => (
-            <button
-              key={f}
-              type="button"
-              className="wd"
-              disabled={applying}
-              onClick={() => applyAdjustment(f)}
-            >
-              ×{f}
-            </button>
-          ))}
+          <div className="apply-head">
+            <span>每天学多久</span>
+            <span className="muted">现在约 {avgHours} 小时</span>
+          </div>
+          <div className="apply-options">
+            {[
+              { v: 0.7, label: '少一点' },
+              { v: 1.0, label: '刚好' },
+              { v: 1.3, label: '多一点' },
+            ].map((o) => (
+              <button
+                key={o.v}
+                type="button"
+                className={`wd ${Math.abs((plan.load_factor || 1) - o.v) < 0.05 ? 'on' : ''}`}
+                disabled={applying}
+                onClick={() => applyAdjustment(null, o.v)}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {applyError && <div className="error-inline">{applyError}</div>}
@@ -270,7 +321,7 @@ export default function PlanBoard({ planId, plan, initialCheckins, initialReport
         {plan.applied?.length > 0 && (
           <p className="muted" style={{ marginTop: '10px' }}>
             已调整 {plan.applied.length} 次，最近一次：
-            {plan.applied[plan.applied.length - 1].note}（{plan.applied[plan.applied.length - 1].from_date} 起）
+            {plan.applied[plan.applied.length - 1].from_date} 起生效
           </p>
         )}
       </div>
@@ -288,49 +339,99 @@ export default function PlanBoard({ planId, plan, initialCheckins, initialReport
       </div>
 
       <p className="muted" style={{ marginTop: '20px' }}>
-        点任务前的按钮切换状态：未做 → 完成 → 跳过 → 推迟 → 未做。标记会即时存进本地数据库。
-      </p>
+        点任务前的按钮：未做 ⇄ 完成。想改任务量，用下面的「调整」。</p>
+    </div>
+  );
+}
+
+function Ring({ percent }) {
+  const p = Math.max(0, Math.min(100, Math.round(percent)));
+  return (
+    <div className="ring" style={{ '--p': p }}>
+      <span className="ring-num">{p}<i>%</i></span>
+      <span className="ring-label">完成率</span>
     </div>
   );
 }
 
 function ReportBody({ data }) {
   const { stats, report } = data;
+  const rate = Math.round((stats.completion_rate || 0) * 100);
+  const planH = stats.planned_hours || 0;
+  const doneH = stats.done_hours || 0;
+  const maxH = Math.max(planH, doneH, 1);
+
+  const days = stats.by_weekday || [];
+  const level = (r) => (r >= 0.99 ? 'full' : r >= 0.5 ? 'half' : r > 0 ? 'little' : 'none');
+
+  const summary = report.summary || '';
+  const stop = summary.search(/[。！？]/);
+  const lead = stop > -1 ? summary.slice(0, stop + 1) : summary;
+  const rest = stop > -1 ? summary.slice(stop + 1).trim() : '';
 
   return (
     <div className="report">
-      <div className="report-meta">
-        第 {stats.week_index} 周 · {stats.week_start} ~ {stats.week_end}
+      <div className="report-top">
+        <Ring percent={rate} />
+        <div className="report-facts">
+          <p className="report-count"><b>{stats.done}</b><span> / {stats.due_tasks} 项</span></p>
+          <p className="report-hours">计划 {planH}h · 实际 {doneH}h</p>
+        </div>
       </div>
 
-      <div className="report-stats">
-        <span>到期 <b>{stats.due_tasks}</b></span>
-        <span>完成 <b>{stats.done}</b>（{Math.round(stats.completion_rate * 100)}%）</span>
-        <span>跳过 <b>{stats.skipped}</b></span>
-        <span>推迟 <b>{stats.pushed}</b></span>
-        <span>未标记 <b>{stats.untouched}</b></span>
+      <div className="strip-block">
+        <p className="strip-caption">本周每天做了多少</p>
+        <div className="week-strip">
+          {days.map((d) => (
+            <div className="strip-col" key={d.weekday}>
+              <span className="strip-bar" title={`${d.done}/${d.tasks} 项`}>
+                {d.rate > 0 && <i style={{ height: `${Math.round((d.rate || 0) * 100)}%` }} />}
+              </span>
+              <span className="strip-day">{d.weekday}</span>
+            </div>
+          ))}
+        </div>
       </div>
 
-      <p className="report-summary">{report.summary}</p>
+      <div className="hours-bars">
+        <div className="hbar">
+          <span className="hbar-label">计划</span>
+          <span className="hbar-track"><i style={{ width: `${(planH / maxH) * 100}%` }} /></span>
+          <span className="hbar-val">{planH}h</span>
+        </div>
+        <div className="hbar">
+          <span className="hbar-label">实际</span>
+          <span className="hbar-track"><i className="done" style={{ width: `${(doneH / maxH) * 100}%` }} /></span>
+          <span className="hbar-val">{doneH}h</span>
+        </div>
+      </div>
 
-      {report.findings?.length > 0 && (
-        <>
-          <h3>发现</h3>
-          <ul>{report.findings.map((x) => <li key={x}>{x}</li>)}</ul>
-        </>
+      {lead && <p className="report-lead">{lead}</p>}
+
+      {(rest || report.findings?.length > 0 || report.adjustments?.length > 0) && (
+        <details className="report-more">
+          <summary>看分析</summary>
+          {rest && <p className="report-summary">{rest}</p>}
+
+          {report.findings?.length > 0 && (
+            <>
+              <h3>发现</h3>
+              <ul>{report.findings.map((x) => <li key={x}>{x}</li>)}</ul>
+            </>
+          )}
+
+          {report.adjustments?.length > 0 && (
+            <>
+              <h3>下次调整</h3>
+              <ul>{report.adjustments.map((x) => <li key={x}>{x}</li>)}</ul>
+            </>
+          )}
+        </details>
       )}
-
-      {report.adjustments?.length > 0 && (
-        <>
-          <h3>下周调整</h3>
-          <ul>{report.adjustments.map((x) => <li key={x}>{x}</li>)}</ul>
-        </>
-      )}
-
-      {report.encouragement && <p className="report-enc">{report.encouragement}</p>}
     </div>
   );
 }
+
 
 function DayCard({ day, marks, pending, onCycle }) {
   if (day.disabled) {
@@ -365,7 +466,7 @@ function DayCard({ day, marks, pending, onCycle }) {
               onClick={() => onCycle(day, i, t)}
               disabled={pending === key}
             >
-              {LABEL[status]}
+              {LABEL[view(status)]}
             </button>
             <span className="content">{t.content}</span>
             <span className="hrs">{t.estimated_hours}h</span>
@@ -374,4 +475,31 @@ function DayCard({ day, marks, pending, onCycle }) {
       })}
     </div>
   );
+}
+
+function pad(n) {
+  return String(n).padStart(2, '0');
+}
+
+function todayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function weekStartDate(plan, week) {
+  const start = plan?.goal?.start_date;
+  if (!start) return '';
+  const [y, m, d] = start.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() + (week - 1) * 7);
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+}
+
+function weekEndDate(plan, week) {
+  const start = plan?.goal?.start_date;
+  if (!start) return '';
+  const [y, m, d] = start.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() + (week - 1) * 7 + 6);
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
 }
