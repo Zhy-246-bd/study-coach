@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const PORT = 9333;
 
-const [url, out, w = '390', h = '844', mobile = '1'] = process.argv.slice(2);
+const [url, out, w = '390', h = '844', mobile = '1', cookie = '', full = '1'] = process.argv.slice(2);
 if (!url || !out) {
   console.error('用法: node tools/shot.mjs <url> <out.png> [width] [height] [mobile]');
   process.exit(1);
@@ -29,6 +29,7 @@ const browser = spawn(
     '--disable-extensions',
     `--remote-debugging-port=${PORT}`,
     `--user-data-dir=${profile}`,
+    `--window-size=${width},${height}`,
     'about:blank',
   ],
   { stdio: 'ignore' },
@@ -86,6 +87,15 @@ try {
   await new Promise((resolve) => ws.addEventListener('open', resolve, { once: true }));
 
   await send('Page.enable');
+
+  // 需要登录态时传入 "name=value"
+  if (cookie) {
+    await send('Network.enable');
+    const idx = cookie.indexOf('=');
+    const name = cookie.slice(0, idx);
+    const value = cookie.slice(idx + 1);
+    await send('Network.setCookie', { name, value, url });
+  }
   await send('Emulation.setDeviceMetricsOverride', {
     width,
     height,
@@ -99,7 +109,8 @@ try {
 
   const shot = await send('Page.captureScreenshot', {
     format: 'png',
-    captureBeyondViewport: true, // 整页，不只是可视区域
+    // 整页截图会把 fixed 元素画在视口位置；要看首屏就传 full=0
+    captureBeyondViewport: full === '1',
   });
 
   fs.writeFileSync(out, Buffer.from(shot.data, 'base64'));

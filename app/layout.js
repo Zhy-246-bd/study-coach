@@ -1,5 +1,8 @@
-import './globals.css';
+﻿import './globals.css';
 import ServiceWorkerRegistrar from './service-worker';
+import TabBar from './components/tab-bar';
+import DesktopNav from './components/desktop-nav';
+import PetWidget from './components/pet-widget';
 
 export const metadata = {
   title: '学习教练',
@@ -17,7 +20,7 @@ export const metadata = {
   formatDetection: { telephone: false },
 };
 
-// 没有这个，手机浏览器会按 980px 的虚拟宽度排版，整页被缩小
+// 没有这个，手机浏览器会按 980px 的虚拟宽度排版
 export const viewport = {
   width: 'device-width',
   initialScale: 1,
@@ -27,10 +30,23 @@ export const viewport = {
 export default function RootLayout({ children }) {
   return (
     <html lang="zh-CN">
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{var q=new URLSearchParams(location.search).get('theme');var t=q||localStorage.getItem('theme')||'system';var d=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';}catch(e){}`,
+          }}
+        />
+      </head>
       <body>
+        <DesktopNav />
         {children}
+        <TabBar />
+        <PetWidget />
         <ServiceWorkerRegistrar />
       </body>
     </html>
   );
 }
+
+
+

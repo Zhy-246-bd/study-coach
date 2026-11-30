@@ -43,7 +43,9 @@ LLM_MODEL=deepseek-chat
 
 ## 已经能做的事
 
-1. 填目标 → 生成计划 → 存库 → 跳到计划页
+0. **注册 / 登录**：每人一个账号，数据完全隔离
+1. **今日视图 + 月历**：首页顶部是月历，点任意一天查看那天的任务；当天任务可直接打卡
+2. 填目标 → 生成计划 → 存库 → 跳到计划页
 2. 逐任务打卡：点一下循环 `未做 → 完成 → 跳过 → 推迟 → 未做`
 3. 顶部进度条实时更新
 4. 首页列出最近生成的计划
@@ -86,7 +88,14 @@ LLM_MODEL=deepseek-chat
 ```
 study-coach-app/
 ├── app/
-│   ├── page.js                    # 首页（服务端）
+│   ├── page.js                    # 今天（服务端）
+│   ├── today-board.js             # 今日任务 + 打卡（客户端）
+│   ├── plans/page.js              # 我的计划
+│   ├── new/page.js                # 新建计划
+│   ├── me/page.js                 # 我的（统计 + 退出）
+│   ├── components/
+│   │   ├── tab-bar.js             # 移动端底部导航
+│   │   └── desktop-nav.js         # 桌面端顶部导航
 │   ├── plan-form.js               # 表单（客户端）
 │   ├── manifest.js                # PWA manifest
 │   ├── service-worker.js          # 注册 service worker
@@ -116,17 +125,22 @@ study-coach-app/
 ## 数据表
 
 ```sql
-goals(id, title, goal_type, start_date, total_days, input, plan, created_at)
+users(id, username, password_hash, created_at)
+meta(key, value)                      -- 存会话签名密钥
+goals(id, user_id, title, goal_type, start_date, total_days, input, plan, created_at)
 checkins(goal_id, date, task_index, status, actual_hours, updated_at)
 reports(goal_id, week_index, stats, report, created_at)
 ```
 
-计划整体存 JSON，打卡和周报单独成表。
+计划整体存 JSON，打卡和周报单独成表，`goals.user_id` 决定数据归属。
 
 ## 接口
 
 | 方法 | 路径 | 作用 |
 |---|---|---|
+| POST | `/api/auth/register` | `{ username, password }` |
+| POST | `/api/auth/login` | `{ username, password }` |
+| POST | `/api/auth/logout` | 清除会话 |
 | POST | `/api/plan` | 生成计划并保存，返回 `{ id, plan }` |
 | GET | `/api/plans` | 最近 20 个计划 |
 | POST | `/api/plans/[id]/checkin` | `{ date, taskIndex, status, actualHours }` |
@@ -143,6 +157,19 @@ reports(goal_id, week_index, stats, report, created_at)
 - 周报持久化：重新打开详情页，服务端直接从库里渲染出上次的复盘
 - 未来计划（任务都还没到期）→ 不调模型、不写库，返回友好提示
 - 非法 `weekIndex` → 400；不存在的计划 → 404
+
+### 认证与隔离（用两个账号交叉验证）
+
+| 检查 | 结果 |
+|---|---|
+| 未登录访问首页 | 307 跳转到 `/login` |
+| 注册 A / 注册 B | 都返回 200，各自拿到会话 |
+| A 的计划数 | 1（第一个账号接管了升级前的旧数据） |
+| B 的计划数 | 0 |
+| B 访问 A 的计划页 | **404** |
+| B 给 A 的计划打卡 | **404** |
+| A 访问自己的计划页 | 200 |
+| 密码错误 | 401 |
 
 ## 部署到 Vercel
 
@@ -168,6 +195,32 @@ reports(goal_id, week_index, stats, report, created_at)
 
 > 没配 `TURSO_DATABASE_URL` 时，应用在 Vercel 上会直接报错，而不是静默失败——这是故意的。
 
+## 认证是怎么做的
+
+没有引入任何第三方库，全部用 Node 内置的 `crypto`：
+
+- **密码**：`scryptSync` 加随机盐，存成 `scrypt:盐:哈希`，校验用 `timingSafeEqual`
+- **会话**：HMAC-SHA256 签名的 httpOnly cookie，内容只有 `用户ID.过期时间`
+- **签名密钥**：第一次启动时随机生成，存在 `meta` 表里，不用手动配置
+- **密码错误**：用户不存在时也走一遍哈希校验，避免通过响应时间探测账号是否存在
+
+数据隔离靠两层：查询带上 `user_id`，以及写操作前先 `getPlan(user.id, id)` 验证归属。
+
+## 异常与空状态
+
+| 情况 | 处理 |
+|---|---|
+| 网络断开 | 提示「网络好像断开了，检查一下连接再重试」，不暴露 `Failed to fetch` |
+| 请求超时 | 90 秒后中止，提示「等太久了…点重试」 |
+| 会话过期（401） | 自动跳转登录页 |
+| 生成失败 | 错误提示旁出现「重试」按钮，不用自己再找一次 |
+| 服务端 500 | 全局错误边界接住，显示中文兜底页 + 重试 |
+| 地址不存在 | 自定义中文 404 页，带回到首页 |
+| 表单非法 | 前端先拦：空目标、天数越界、时长越界、禁用 6 天 |
+| 没有计划 / 今天没任务 / 没有周报 | 都有对应引导文案 |
+
+统一封装在 `lib/fetcher.js`，所有客户端请求都走它。
+
 ## 已知限制
 
 - **装到手机需要 HTTPS**。手机通过局域网 `http://192.168.x.x:3000` 访问时，service worker 不会注册（非安全上下文），只能加一个普通快捷方式。要真正全屏安装，得先部署到 HTTPS 域名
@@ -175,7 +228,9 @@ reports(goal_id, week_index, stats, report, created_at)
 - 「推迟」只是标记，不会把任务自动挪到后一天
 - 实际耗时默认等于预估耗时，还不能手动改
 - 周报按自然周切（第 N 周 = 第 7N-6 天到第 7N 天），不是按周一到周日
-- 没有用户系统，单用户，符合项目定位
+- 没有找回密码功能（忘了只能换账号）
+- 会话 cookie 在 `http://` 下不带 `secure` 标记（否则用 IP 访问时登录不上），上 HTTPS 后应打开
+- 换数据库会让 `meta` 表里的签名密钥丢失，所有人需要重新登录
 - Turso 的远程路径没有在本机验证过（没有账号），本地 `file:` 路径是完整验证过的
 
 ## 下一步

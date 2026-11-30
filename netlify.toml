@@ -1,0 +1,10 @@
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Netlify 的 Next.js 运行时：让 SSR 和 API 路由跑在函数里
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
