@@ -1,0 +1,89 @@
+﻿'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+
+function IconToday() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="8" />
+      <path d="M8.5 12.2l2.4 2.4 4.6-4.9" />
+    </svg>
+  );
+}
+
+function IconPlans() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 7h16M4 12h16M4 17h10" />
+    </svg>
+  );
+}
+
+function IconBuddies() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="9" cy="9" r="3" />
+      <path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6" />
+      <circle cx="17.5" cy="8.5" r="2.4" />
+      <path d="M16 14.4c2.3.2 3.9 1.6 4.4 4.1" />
+    </svg>
+  );
+}
+
+function IconMe() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="9" r="3.2" />
+      <path d="M5.5 19c.8-3.2 3.3-4.8 6.5-4.8s5.7 1.6 6.5 4.8" />
+    </svg>
+  );
+}
+
+function IconPet() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M6 8.5c0-2.5 2.7-4.5 6-4.5s6 2 6 4.5v5c0 3.3-2.7 5.5-6 5.5s-6-2.2-6-5.5z" />
+      <circle cx="9.8" cy="11" r="1.5" fill="currentColor" stroke="none" />
+      <circle cx="14.2" cy="11" r="1.5" fill="currentColor" stroke="none" />
+      <path d="M11 14l1 1.2 1-1.2" />
+    </svg>
+  );
+}
+
+const TABS = [
+  { href: '/', label: '今天', icon: IconToday, match: (p) => p === '/' },
+  {
+    href: '/plans',
+    label: '计划',
+    icon: IconPlans,
+    match: (p) => p.startsWith('/plans') || p.startsWith('/plan/') || p === '/new',
+  },
+  { href: '/me/buddies', label: '搭子', icon: IconBuddies, match: (p) => p.startsWith('/me/buddies') },
+  {
+    href: '/me',
+    label: '我的',
+    icon: IconMe,
+    match: (p) => p.startsWith('/me') && !p.startsWith('/me/buddies'),
+  },
+];
+
+export default function TabBar() {
+  const path = usePathname() || '/';
+  if (path === '/login') return null;
+
+  return (
+    <nav className="tabbar">
+      {TABS.map((tab) => {
+        const Icon = tab.icon;
+        return (
+          <Link key={tab.href} href={tab.href} className={`tab ${tab.match(path) ? 'on' : ''}`}>
+            <span className="ico"><Icon /></span>
+            <span className="lbl">{tab.label}</span>
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+

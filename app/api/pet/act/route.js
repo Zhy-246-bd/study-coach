@@ -1,0 +1,150 @@
+﻿import { getCurrentUser } from '@/lib/auth';
+import { getPlan, updatePlan, deleteCheckinsFrom, savePlan } from '@/lib/repo';
+import { applyScaleLoad, clampFactor } from '@/lib/apply';
+import { generatePlan } from '@/lib/generate';
+import { todayISO } from '@/lib/today';
+import { planDailyHours } from '@/lib/pet-agent';
+import { all, run } from '@/lib/db';
+import { parseDate, fmtDate, addDays } from '@/lib/dates';
+
+export const runtime = 'nodejs';
+export const maxDuration = 60;
+
+export async function POST(request) {
+  const user = await getCurrentUser();
+  if (!user) return Response.json({ error: '请先登录' }, { status: 401 });
+
+  try {
+    const body = await request.json();
+    const action = body?.action || {};
+    const planId = body?.planId;
+
+    if (action.type === 'set_daily_hours') {
+      const record = await getPlan(user.id, planId);
+      if (!record) return Response.json({ error: '计划不存在' }, { status: 404 });
+
+      const from = fmtDate(addDays(parseDate(todayISO()), 1));
+      const current = planDailyHours(record.plan, from);
+      const targetHours = Number(action.hours);
+      if (!Number.isFinite(targetHours) || current <= 0) {
+        return Response.json({ error: '算不出该改多少' }, { status: 400 });
+      }
+
+      // 先备份，方便撤销
+      await run(
+        'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+        [`plan_backup:${planId}`, JSON.stringify({ plan: record.plan, at: new Date().toISOString() })],
+      );
+
+      const factor = targetHours / current;
+      const updated = applyScaleLoad(record.plan, from, factor);
+      await updatePlan(user.id, planId, updated);
+      await deleteCheckinsFrom(planId, from);
+
+      const after = planDailyHours(updated, from);
+      const tomorrow = updated.days.find((d) => d.date === from);
+
+      return Response.json({
+        ok: true,
+        undoable: true,
+        planId,
+        message: `改好了：每天约 ${after} 小时${
+          tomorrow ? `，明天 ${tomorrow.tasks.length} 项` : ''
+        }`,
+      });
+    }
+
+    if (action.type === 'undo') {
+      // 先看是不是刚删掉的计划
+      const { restoreDeletedPlan } = await import('@/lib/repo');
+      const restored = await restoreDeletedPlan(user.id, planId);
+      if (restored) {
+        return Response.json({ ok: true, planId: restored, message: '刚刚删掉的那份已经还原回来了' });
+      }
+
+      const rows = await all('SELECT value FROM meta WHERE key = ?', [`plan_backup:${planId}`]);
+      if (!rows.length) return Response.json({ error: '没有可撤销的改动' }, { status: 400 });
+
+      const saved = JSON.parse(rows[0].value);
+      const at = saved.at ? new Date(saved.at).getTime() : 0;
+      if (!at || Date.now() - at > 24 * 3600 * 1000) {
+        await run('DELETE FROM meta WHERE key = ?', [`plan_backup:${planId}`]);
+        return Response.json({ error: '这次调整已经超过 24 小时，撤销不了了' }, { status: 400 });
+      }
+      await updatePlan(user.id, planId, saved.plan || saved);
+      await run('DELETE FROM meta WHERE key = ?', [`plan_backup:${planId}`]);
+      return Response.json({ ok: true, message: '已经撤销，回到原来的安排' });
+    }
+
+    if (action.type === 'create_plan') {
+      const input = {
+        title: action.title,
+        goal_type: 'exam',
+        description: action.description || '',
+        total_days: Number(action.total_days) || 30,
+        start_date: todayISO(),
+        workday_hours: Number(action.hours) || 2,
+        weekend_hours: Math.min(6, (Number(action.hours) || 2) + 1),
+        disabled_weekdays: [],
+        weak_points: Array.isArray(action.weak_points) ? action.weak_points.slice(0, 5) : [],
+        ability: 3,
+      };
+
+      const plan = await generatePlan(input);
+      const id = await savePlan(user.id, input, plan);
+
+      return Response.json({
+        ok: true,
+        planId: id,
+        undoable: true,
+        message: `建好了：「${input.title}」${input.total_days} 天，每天约 ${input.workday_hours} 小时`,
+      });
+    }
+
+    if (action.type === 'delete_plan') {
+      const ids = Array.isArray(body?.planIds) ? body.planIds.filter(Boolean) : planId ? [planId] : [];
+      if (!ids.length) return Response.json({ error: '缺少计划' }, { status: 400 });
+
+      const { deletePlans } = await import('@/lib/repo');
+      const n = await deletePlans(user.id, ids);
+      return Response.json({
+        ok: true,
+        deleted: n,
+        message: n ? `已删除 ${n} 份计划` : '没找到要删的计划',
+      });
+    }
+
+    if (action.type === 'update_weak') {
+      const record = planId ? await getPlan(user.id, planId) : null;
+      const g = record?.plan?.goal || {};
+
+      const input = {
+        title: g.title || '新计划',
+        goal_type: g.goal_type || 'exam',
+        description: g.description || '',
+        total_days: Number(g.total_days) || 30,
+        start_date: todayISO(),
+        workday_hours: Number(g.workday_hours) || 2,
+        weekend_hours: Number(g.weekend_hours) || 3,
+        disabled_weekdays: Array.isArray(g.disabled_weekdays) ? g.disabled_weekdays : [],
+        weak_points: Array.isArray(action.weak_points) ? action.weak_points.slice(0, 5) : [],
+        ability: Number(g.ability) || 3,
+      };
+
+      const plan = await generatePlan(input);
+      const id = await savePlan(user.id, input, plan);
+
+      return Response.json({
+        ok: true,
+        planId: id,
+        message: `重新排好了一份，把「${input.weak_points.join('、')}」当重点`,
+      });
+    }
+
+    return Response.json({ error: '这个动作我还不会做' }, { status: 400 });
+  } catch (err) {
+    return Response.json({ error: err?.message || '执行失败' }, { status: 400 });
+  }
+}
+
+
