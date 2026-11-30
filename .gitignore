@@ -10,3 +10,8 @@ data
 .vercel
 .env*
 shots/
+tools/cloudflared.exe
+.turso.env
+
+.netlify
+exports/
