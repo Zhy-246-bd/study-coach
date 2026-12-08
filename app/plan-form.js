@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { postJSON } from '@/lib/fetcher';
 
@@ -51,8 +51,48 @@ export default function PlanForm() {
   const [parsing, setParsing] = useState(false);
   const [parsed, setParsed] = useState(null);
   const [parseError, setParseError] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [uploadInfo, setUploadInfo] = useState('');
+  const [uploadError, setUploadError] = useState('');
+  const fileRef = useRef(null);
 
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+
+  async function onUpload(e) {
+    const file = e.target.files?.[0];
+    if (!file || uploading) return;
+
+    setUploading(true);
+    setUploadError('');
+    setUploadInfo('');
+
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/parse-file', { method: 'POST', body: fd }).then((r) =>
+        r.json(),
+      );
+
+      if (!res || res.error) throw new Error(res?.error || '解析失败');
+
+      setForm((f) => ({ ...f, syllabus: res.outlineText }));
+
+      const how =
+        res.method === 'heading'
+          ? '从章节标题里读出来的'
+          : res.method === 'slide-title'
+            ? '用每页标题拼的'
+            : 'AI 读内容归纳的';
+      setUploadInfo(
+        `已解析 ${res.pages} 页，${how}，共 ${res.outline.length} 条。下面可以直接改。`,
+      );
+    } catch (err) {
+      setUploadError(err.message);
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  }
 
   const toggleDay = (d) =>
     setForm((f) => ({
@@ -300,18 +340,41 @@ export default function PlanForm() {
       </div>
 
       <div className="field">
-        <label htmlFor="syl">课程大纲 / 资料（决定计划准不准）</label>
+        <div className="syl-head">
+          <label htmlFor="syl">课程大纲 / 资料（决定计划准不准）</label>
+          <button
+            className="btn-sm"
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={uploading}
+          >
+            {uploading ? '解析中…' : '上传课件自动提取'}
+          </button>
+        </div>
+
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".pptx,.pdf"
+          hidden
+          onChange={onUpload}
+        />
+
         <textarea
           id="syl"
-          rows={5}
+          rows={6}
           value={form.syllabus}
           onChange={(e) => set('syllabus', e.target.value)}
           placeholder={
             '把教材目录、课件标题、老师划的重点粘进来，一行一条。例：\n第一章 数字经济概述\n第二章 数据要素与确权\n第三章 平台经济与垄断\n第四章 数字治理'
           }
         />
+
+        {uploadInfo && <p className="upload-info">{uploadInfo}</p>}
+        {uploadError && <div className="error-inline">{uploadError}</div>}
+
         <p className="field-hint">
-          没填的话，AI 只能编一套通用内容，很可能跟你的课对不上。有教材目录/PPT 就直接粘进来。
+          支持 .pptx / .pdf（15MB 内）。没目录也没关系：会自动归纳成章节。提取结果出来记得看一眼、能改。
         </p>
       </div>
 

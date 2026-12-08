@@ -2286,3 +2286,21 @@ a.buddy-btn { text-decoration: none; display: inline-flex; align-items: center; 
   color: var(--muted);
 }
 .smart-result b { color: var(--ink); font-size: 14px; width: 100%; }
+
+/* 大纲上传 */
+.syl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.syl-head label { margin-bottom: 0; }
+
+.upload-info {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--accent-ink);
+}
