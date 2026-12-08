@@ -2304,3 +2304,258 @@ a.buddy-btn { text-decoration: none; display: inline-flex; align-items: center; 
   line-height: 1.5;
   color: var(--accent-ink);
 }
+
+/* 大纲拖拽上传 */
+.drop-zone {
+  border: 1.5px dashed var(--line);
+  border-radius: 14px;
+  padding: 18px 14px;
+  text-align: center;
+  cursor: pointer;
+  background: rgba(118, 118, 128, 0.04);
+  transition: border-color 0.15s ease, background 0.15s ease;
+  margin-bottom: 10px;
+}
+
+.drop-zone:hover { border-color: var(--accent); }
+
+.drop-zone.on {
+  border-color: var(--accent);
+  background: rgba(76, 140, 107, 0.1);
+}
+
+.drop-zone.busy { opacity: 0.7; cursor: progress; }
+
+.drop-main { margin: 0 0 4px; font-size: 14px; font-weight: 500; color: var(--ink); }
+.drop-sub { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+
+.file-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.file-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(118, 118, 128, 0.08);
+}
+
+.file-list li.ok { border-left: 3px solid var(--accent); }
+.file-list li.bad { border-left: 3px solid #c0562f; }
+
+.file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-meta { color: var(--muted); flex: none; }
+
+/* 大纲分组卡片 */
+.syl-group {
+  border: 0.5px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  background: var(--card);
+}
+
+.syl-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.syl-file {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+.syl-meta {
+  font-size: 11px;
+  color: var(--muted);
+  flex: none;
+}
+
+.syl-del {
+  border: none;
+  background: rgba(118, 118, 128, 0.12);
+  color: var(--muted);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  flex: none;
+}
+
+.syl-group-text {
+  width: 100%;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.7;
+  background: rgba(118, 118, 128, 0.06);
+  color: var(--ink);
+  resize: vertical;
+}
+
+.manual-label {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 10px 0 6px;
+}
+
+/* 新建计划：分步骤排版 */
+.plan-form { display: flex; flex-direction: column; }
+
+.form-section {
+  padding: 2px 0 8px;
+  border-bottom: 0.5px solid var(--line);
+  margin-bottom: 12px;
+}
+
+.form-h2 {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-ink);
+  letter-spacing: 0.04em;
+  margin: 14px 0 12px;
+}
+
+.form-details {
+  border: 0.5px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin: 12px 0;
+}
+
+.form-details > summary {
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.form-details > summary::-webkit-details-marker { display: none; }
+.form-details > summary::after { content: ' ＋'; color: var(--accent-ink); }
+.form-details[open] > summary::after { content: ' －'; }
+
+.form-details[open] { padding-bottom: 6px; }
+.form-details[open] > summary { margin-bottom: 12px; }
+
+.form-actions { padding-top: 6px; }
+
+/* ---------- 输入控件与文字明确区分 ---------- */
+
+.field > label,
+.field label {
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 12.5px;
+  opacity: 0.8;
+  letter-spacing: 0.01em;
+}
+
+.field input,
+.field select,
+.field textarea,
+.smart-box textarea,
+.syl-group-text {
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.035);
+}
+
+.field input:focus,
+.field select:focus,
+.field textarea:focus,
+.smart-box textarea:focus,
+.syl-group-text:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(76, 140, 107, 0.16);
+}
+
+.field input::placeholder,
+.field textarea::placeholder,
+.smart-box textarea::placeholder {
+  color: var(--muted);
+  opacity: 0.9;
+}
+
+/* 下拉框加个箭头，避免和输入框混同 */
+.field select {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 18px) calc(50% + 1px), calc(100% - 13px) calc(50% + 1px);
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 34px;
+}
+
+/* 深色模式 */
+[data-theme='dark'] .field input,
+[data-theme='dark'] .field select,
+[data-theme='dark'] .field textarea,
+[data-theme='dark'] .smart-box textarea,
+[data-theme='dark'] .syl-group-text {
+  background: #1c1c1e;
+  border-color: #3a3a3c;
+  box-shadow: none;
+}
+
+[data-theme='dark'] .field label { color: #e0e3e6; opacity: 0.85; }
+
+/* 拖拽区也比普通文字更"可交互" */
+.drop-zone {
+  border-width: 1.5px;
+  background: var(--card);
+}
+
+.drop-zone.on { background: rgba(76, 140, 107, 0.12); }
+
+/* 再强一档：边框更实、标签更黑 */
+.field input,
+.field select,
+.field textarea,
+.smart-box textarea,
+.syl-group-text {
+  border: 1px solid rgba(60, 60, 67, 0.24);
+}
+
+.field > label,
+.field label {
+  color: var(--ink);
+  opacity: 0.92;
+}
+
+.field input,
+.field select {
+  padding: 13px 14px;
+  font-size: 15.5px;
+}
+
+[data-theme='dark'] .field input,
+[data-theme='dark'] .field select,
+[data-theme='dark'] .field textarea,
+[data-theme='dark'] .smart-box textarea,
+[data-theme='dark'] .syl-group-text {
+  border-color: rgba(255, 255, 255, 0.22);
+}
