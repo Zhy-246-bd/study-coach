@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -233,6 +233,12 @@ export default function PlanBoard({ planId, plan, initialCheckins, initialReport
       </div>
 
       {error && <div className="card error">{error}</div>}
+
+      {!plan.goal.syllabus && (
+        <div className="warn-inline" style={{ marginTop: '12px' }}>
+          这份计划**没有课程大纲做依据**，具体章节是 AI 猜的。想让它贴合你的课，重新建一份并把教材目录粘进去。
+        </div>
+      )}
 
       {/* ---------- 周报 ---------- */}
       <div className="card" style={{ marginTop: '16px' }}>

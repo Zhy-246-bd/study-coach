@@ -1,4 +1,4 @@
-﻿:root {
+:root {
   /* iOS 系统色板 */
   --bg: #f2f2f7;
   --card: #ffffff;
@@ -322,6 +322,28 @@ input[type='range'] { accent-color: var(--accent); }
   font-size: 13px;
   color: var(--warn);
   white-space: pre-wrap;
+}
+
+.field-hint {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.warn-inline {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(235, 173, 78, 0.14);
+  color: #8a6a2f;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+[data-theme='dark'] .warn-inline {
+  background: rgba(235, 173, 78, 0.16);
+  color: #e5b567;
 }
 
 /* ---------- 周报 ---------- */

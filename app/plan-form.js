@@ -41,6 +41,7 @@ export default function PlanForm() {
     disabled_weekdays: [3],
     weak_points: '定积分换元，级数收敛判断，线代特征值',
     conditions: '',
+    syllabus: '',
     ability: 3,
   });
   const [loading, setLoading] = useState(false);
@@ -101,6 +102,7 @@ export default function PlanForm() {
         ability: Number(form.ability),
         weak_points: form.weak_points.split(/[,，、\s]+/).filter(Boolean),
         conditions: form.conditions,
+        syllabus: form.syllabus,
       });
 
       router.push(`/plan/${data.id}`);
@@ -138,6 +140,7 @@ export default function PlanForm() {
         weekend_hours: res.weekend_hours || f.weekend_hours,
         weak_points: (res.weak_points || []).join('，'),
         conditions: res.conditions || f.conditions,
+        syllabus: res.syllabus || f.syllabus,
       }));
 
       setParsed(res);
@@ -297,17 +300,32 @@ export default function PlanForm() {
       </div>
 
       <div className="field">
+        <label htmlFor="syl">课程大纲 / 资料（决定计划准不准）</label>
+        <textarea
+          id="syl"
+          rows={5}
+          value={form.syllabus}
+          onChange={(e) => set('syllabus', e.target.value)}
+          placeholder={
+            '把教材目录、课件标题、老师划的重点粘进来，一行一条。例：\n第一章 数字经济概述\n第二章 数据要素与确权\n第三章 平台经济与垄断\n第四章 数字治理'
+          }
+        />
+        <p className="field-hint">
+          没填的话，AI 只能编一套通用内容，很可能跟你的课对不上。有教材目录/PPT 就直接粘进来。
+        </p>
+      </div>
+
+      <div className="field">
         <label htmlFor="cond">你的条件 / 习惯（很重要）</label>
         <textarea
           id="cond"
           rows={3}
           value={form.conditions}
           onChange={(e) => set('conditions', e.target.value)}
-          placeholder="例：在家练，只有瑜伽垫和一对哑铃；不跑步（膝盖不好）；平时做俯卧撑和深蹲；不喜欢跳操"
+          placeholder="例：只有晚上 9 点后有空；数学基础差；必须用学校的教材"
         />
         <p className="field-hint">
-          写清楚：在哪儿练、有什么器材、哪些动作不能做、平时习惯做什么。AI 只会用这里允许的内容。
-        </p>
+          写清楚：什么时间能学、有什么资料限制、哪些内容不能碰。</p>
       </div>
 
       <div className="field">
@@ -323,6 +341,12 @@ export default function PlanForm() {
           style={{ width: '100%' }}
         />
       </div>
+
+      {!form.syllabus.trim() && (
+        <div className="warn-inline">
+          没填课程大纲，生成的是**通用备考节奏**，具体章节是 AI 猜的，可能和你的课对不上。
+        </div>
+      )}
 
       <button className="primary" type="submit" disabled={loading}>
         {loading ? '生成中…（10–30 秒）' : '生成计划'}
