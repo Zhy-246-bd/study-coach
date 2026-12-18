@@ -13,6 +13,14 @@
   --radius: 16px;
   --radius-sm: 10px;
   --shadow: 0 1px 2px rgba(76, 52, 28, 0.06), 0 8px 24px -12px rgba(76, 52, 28, 0.18);
+
+  /* 字体：优先用有笔锋的中文衬线（宋/楷），没有就退回系统黑体。
+     全站都是无衬线黑体是"AI 生成感"的典型特征之一。
+     这些字体在 Windows/Mac 上大多自带，缺失时自动降级，不会崩版。 */
+  --font-body: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+  --font-serif: "Songti SC", "STSong", "SimSun", "Noto Serif SC", "Source Han Serif SC", serif;
+  /* 手写感只用在日期、数字这类短文本上，不用于正文（长文可读性差） */
+  --font-hand: "Xingkai SC", "STXingkai", "Kaiti SC", "KaiTi", "STKaiti", var(--font-serif);
 }
 
 * { box-sizing: border-box; }
@@ -22,7 +30,7 @@ html, body { padding: 0; margin: 0; }
 body {
   background: var(--bg);
   color: var(--ink);
-  font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font: 15px/1.6 var(--font-body);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -3630,3 +3638,45 @@ button.primary {
 /* 搭子页顶部：自己的头像可点进去换 */
 .buddy-hero-ava { flex: none; display: inline-flex; text-decoration: none; }
 .buddy-hero-ava:hover { opacity: 0.85; }
+/* ================= 去 AI 味：字体层次 ================= */
+/* 今天页的日期：手写体。短文本用书法体最出效果，也最不像模板 */
+.today-date {
+  font-family: var(--font-hand);
+  font-size: 17px;
+  letter-spacing: 0.02em;
+}
+
+/* 页面大标题：衬线。比黑体有重量感，不像"默认 h1" */
+.page-title, h1 {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* 关键数字：衬线 + 老式数字。等宽数字会显得像仪表盘 */
+.effort-value, .stats-item b, .pb-val, .cp-num {
+  font-family: var(--font-serif);
+  font-variant-numeric: oldstyle-nums;
+  letter-spacing: -0.01em;
+}
+
+/* 连续天数徽章：手写感，像自己在本子上标的 */
+.streak-badge {
+  font-family: var(--font-hand);
+  font-size: 12.5px;
+  letter-spacing: 0.03em;
+}
+
+/* 计划名保持无衬线：小字号的宋体在屏幕上发虚，反而不清爽 */
+.today-plan > span:first-child {
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+.buddy-name { letter-spacing: 0.01em; }
+
+/* 空状态那句话：手写体，像随手写的便条 */
+.buddy-empty, .empty-desc, .chat-quiet {
+  font-family: var(--font-hand);
+  font-size: 13.5px;
+}

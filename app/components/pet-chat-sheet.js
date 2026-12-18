@@ -328,7 +328,7 @@ export default function PetChatSheet({ open, onClose, myAvatar = '' }) {
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="跟卷卷说点什么…"
+            placeholder="说点什么"
             disabled={busy || uploading}
           />
           <button className="primary" type="submit" disabled={busy || uploading || !input.trim()}>

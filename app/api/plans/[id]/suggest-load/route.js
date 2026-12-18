@@ -71,7 +71,7 @@ export async function GET(request, { params }) {
         reason:
           daysLeft <= 0
             ? '这份计划已经结束了。'
-            : '最近一周还没有到期的任务，等打卡几天才有依据。',
+            : '最近一周没有到期的任务，先打几天卡再说。',
         current: { load: currentLoad, hours: planHours },
         stats: { due, done, rate, daysMissed, daysLeft },
       });

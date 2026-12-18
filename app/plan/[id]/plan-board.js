@@ -93,7 +93,7 @@ export default function PlanBoard({ planId, plan, initialCheckins, initialReport
     const curLoad = Number(plan.load_factor) || 1;
 
     if (curHours <= 0) {
-      setApplyError('现在还没有排任务，没法按小时换算');
+      setApplyError('还没排任务，算不了小时数');
       return;
     }
 

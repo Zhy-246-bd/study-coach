@@ -209,8 +209,8 @@ export default function TodayBoard({
           </div>
           <p className="ts-text">
             {doneCount > 0
-              ? `今天已打卡 · 完成 ${doneCount} 项`
-              : '今天还没打卡 · 完成任意一项就算'}
+              ? `${doneCount === total ? '全做完了' : `做了 ${doneCount} 项，还剩 ${total - doneCount} 项`}`
+              : '还没开始，先挑一项做'}
           </p>
         </div>
       )}
@@ -238,7 +238,7 @@ export default function TodayBoard({
 
       {total === 0 ? (
         <p className="muted" style={{ margin: 0 }}>
-          {hasPlans ? '今天没有安排，休息一下。' : '还没有计划，先在下面生成一个。'}
+          {hasPlans ? '今天空着，歇会儿也行。' : '还没有计划，先在下面建一个。'}
         </p>
       ) : (
         groups.map((g) => (

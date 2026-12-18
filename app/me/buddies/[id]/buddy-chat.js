@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { postJSON } from '@/lib/fetcher';
 import Avatar from '@/app/components/avatar';
 
-const QUICK = ['还差一项啦', '我先开始了', '今天一起加油', '歇会儿吧', '你进度好快'];
+const QUICK = ['还差一项啦', '我先开始了', '开搞', '歇会儿吧', '你进度好快'];
 
 export default function BuddyChat({
   buddyId,
@@ -141,7 +141,7 @@ export default function BuddyChat({
         <input
           value={text}
           onChange={(e) => setText(e.target.value.slice(0, 200))}
-          placeholder="跟搭子说点什么…"
+          placeholder="说点什么"
           disabled={busy}
         />
         <button className="primary" type="submit" disabled={busy || !text.trim()}>
