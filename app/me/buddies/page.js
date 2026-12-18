@@ -36,6 +36,18 @@ export default async function BuddiesPage() {
         </div>
       </header>
 
+      <div className="card buddy-hero">
+        <img className="buddy-hero-owl" src="/pet-avatar.png" alt="" />
+        <div className="buddy-hero-main">
+          <p className="buddy-hero-title">
+            我的号码 <span className="buddy-hero-code">{code}</span>
+          </p>
+          <p className="buddy-hero-sub">
+            念给同学，或者让他扫你的二维码，就能加你
+          </p>
+        </div>
+      </div>
+
       <BuddyClient
         initial={{ conversations, incoming }}
         myCode={code}

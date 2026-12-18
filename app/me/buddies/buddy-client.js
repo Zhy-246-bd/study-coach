@@ -63,19 +63,29 @@ export default function BuddyClient({ initial: init, myCode }) {
     <>
       {data.incoming.length > 0 && (
         <div className="card inbox-block">
-          <p className="setting-label">新的邀请</p>
+          <p className="setting-label">有人想加你</p>
           {data.incoming.map((b) => (
-            <div className="conv-row" key={b.id}>
-              <span className="conv-avatar">{initial(b.name)}</span>
-              <span className="conv-main">
-                <span className="conv-name">{b.name}</span>
-                <span className="conv-sub">想加你当搭子</span>
-              </span>
+            <div className="chat-row" key={b.id}>
+              <span className="chat-ava">{initial(b.name)}</span>
+              <div className="chat-main">
+                <p className="chat-name">{b.name}</p>
+                <p className="chat-preview">想和你互相监督着学</p>
+              </div>
               <span className="conv-actions">
-                <button className="buddy-btn ok" type="button" disabled={busy === b.id} onClick={() => decide(b.id, 'accept')}>
+                <button
+                  className="buddy-btn ok"
+                  type="button"
+                  disabled={busy === b.id}
+                  onClick={() => decide(b.id, 'accept')}
+                >
                   同意
                 </button>
-                <button className="buddy-btn" type="button" disabled={busy === b.id} onClick={() => decide(b.id, 'reject')}>
+                <button
+                  className="buddy-btn"
+                  type="button"
+                  disabled={busy === b.id}
+                  onClick={() => decide(b.id, 'reject')}
+                >
                   拒绝
                 </button>
               </span>
@@ -86,20 +96,19 @@ export default function BuddyClient({ initial: init, myCode }) {
 
       <div className="card inbox-block">
         <div className="conv-head">
-          <p className="setting-label" style={{ margin: 0 }}>搭子</p>
+          <p className="setting-label" style={{ margin: 0 }}>我的搭子</p>
           <button className="add-btn" type="button" onClick={() => setAdding((v) => !v)}>
-            {adding ? '收起' : '+ 添加'}
+            {adding ? '收起' : '+ 加搭子'}
           </button>
         </div>
 
         {adding && (
           <div className="add-box">
-            <p className="add-tip">我的号码 <b>{myCode}</b>，念给同学就能加你</p>
             <div className="add-row">
               <input
                 value={phone}
                 onChange={(e) => setPhone(e.target.value.replace(/[^\d]/g, '').slice(0, 11))}
-                placeholder="手机号或 6 位号码"
+                placeholder="输入对方的手机号或 6 位号码"
                 inputMode="numeric"
               />
               <button
@@ -117,28 +126,38 @@ export default function BuddyClient({ initial: init, myCode }) {
         )}
 
         {data.conversations.length === 0 ? (
-          <p className="buddy-empty">还没有搭子。点右上角加一个。</p>
+          <div className="empty-owl">
+            <img src="/pet-avatar.png" alt="" />
+            <p>
+              还没有搭子
+              <br />
+              加上一个，互相看得见对方今天做到哪
+            </p>
+          </div>
         ) : (
-          data.conversations.map((b) => (
-            <Link className="conv-row conv-link" key={b.id} href={`/me/buddies/${b.userId}`}>
-              <span className="conv-avatar">{initial(b.name)}</span>
-              <span className="conv-main">
-                <span className="conv-name">{b.name}</span>
-                <span className="conv-sub">
-                  {b.lastText
-                    ? `${b.lastFromMe ? '我：' : ''}${b.lastText}`
-                    : `今天 ${b.done}/${b.total} · 连续 ${b.streak} 天`}
+          <div className="chat-list">
+            {data.conversations.map((b) => (
+              <Link className="chat-row" key={b.id} href={`/me/buddies/${b.userId}`}>
+                <span className="chat-ava">
+                  {initial(b.name)}
+                  {b.unread > 0 && (
+                    <span className="chat-badge">{b.unread > 99 ? '99+' : b.unread}</span>
+                  )}
                 </span>
-              </span>
-              <span className="conv-side">
-                <span className="conv-time">{timeAgo(b.lastAt)}</span>
-                {b.unread > 0 && <span className="conv-badge">{b.unread > 99 ? '99+' : b.unread}</span>}
-              </span>
-            </Link>
-          ))
+                <div className="chat-main">
+                  <p className="chat-name">{b.name}</p>
+                  <p className="chat-preview">
+                    {b.lastText
+                      ? `${b.lastFromMe ? '我：' : ''}${b.lastText}`
+                      : `今天 ${b.done}/${b.total} · 连续 ${b.streak} 天`}
+                  </p>
+                </div>
+                <span className="chat-time">{timeAgo(b.lastAt)}</span>
+              </Link>
+            ))}
+          </div>
         )}
       </div>
-
     </>
   );
 }

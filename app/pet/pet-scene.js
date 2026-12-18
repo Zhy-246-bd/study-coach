@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useEffect, useRef } from 'react';
 
@@ -119,7 +119,52 @@ export default function PetScene({ state, interactive = true, pokeCount = 0, dra
       };
 
       const loader = new GLTFLoader();
-      loader.load('/models/owl.glb', (g) => { if (alive) awakeGroup.add(fitModel(g.scene)); });
+
+      // 新模型：自带骨骼和动画
+      let mixer = null;
+      let actions = {};
+      let current = null;
+
+      loader.load(
+        '/models/owl.glb',
+        (g) => {
+          if (!alive) return;
+
+          const model = fitModel(g.scene);
+          awakeGroup.add(model);
+          window.__owlLoaded = true; // 调试用
+
+          mixer = new THREE.AnimationMixer(model);
+
+          for (const clip of g.animations) {
+            const action = mixer.clipAction(clip);
+            actions[clip.name] = action;
+          }
+
+          if (actions.Idle) {
+            actions.Idle.play();
+            current = 'Idle';
+          }
+
+          window.__owlPlay = (name, once) => {
+            const next = actions[name];
+            if (!next) return;
+
+            const prev = actions[current];
+            next.reset();
+            next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
+            next.clampWhenFinished = !!once;
+            next.fadeIn(0.18).play();
+            if (prev && prev !== next) prev.fadeOut(0.18);
+            current = name;
+          };
+        },
+        undefined,
+        (err) => {
+          console.error('[owl2] 加载失败', err);
+        },
+      );
+
       loader.load('/models/owl-sleep.glb', (g) => {
         if (!alive) return;
         sleepGroup.add(fitModel(g.scene));
@@ -173,6 +218,8 @@ export default function PetScene({ state, interactive = true, pokeCount = 0, dra
       let awakeOp = 1;
       let sleepOp = 0;
       let raf = 0;
+      let currentAnim = 'Idle';
+      let animationLockUntil = 0;
 
       const tick = () => {
         if (!alive) return;
@@ -185,7 +232,24 @@ export default function PetScene({ state, interactive = true, pokeCount = 0, dra
           lastPokeRef.current = pokeRef.current;
           jump.start = now;
           jump.until = now + jump.dur;
+          // 被戳时翅膀猛扇一下
+          if (window.__owlPlay) window.__owlPlay('Flap', true);
         }
+
+        // 按状态切动画：开心时扇得勤，困了就不扇
+        if (window.__owlPlay) {
+          const want =
+            stateRef.current === 'happy' ? 'Flap'
+            : stateRef.current === 'sleepy' || stateRef.current === 'waiting' ? 'Idle'
+            : 'Idle';
+          if (want !== currentAnim && now > animationLockUntil) {
+            window.__owlPlay(want, false);
+            currentAnim = want;
+          }
+        }
+
+        // 驱动骨骼动画
+        if (mixer) mixer.update(0.016);
 
         // 空闲动作调度（睡觉时不做）
         if (now > idle.next && stateRef.current !== 'sleepy') pickIdle(now);
