@@ -30,8 +30,12 @@ export default async function BuddyChatPage({ params }) {
       <header className="page-head chat-head">
         <Link className="back" href="/me/buddies">← 搭子</Link>
         <div className="chat-title-row">
-          <Avatar name={buddy.name} src={buddy.avatar} size={34} />
-          <h1 className="page-title">{buddy.name}</h1>
+          <Link href={`/me/buddies/${id}/profile`} className="chat-ava-link" title="看主页">
+            <Avatar name={buddy.name} src={buddy.avatar} size={34} />
+          </Link>
+          <Link href={`/me/buddies/${id}/profile`} className="chat-name-link">
+            <h1 className="page-title">{buddy.name}</h1>
+          </Link>
           {buddy.streak > 0 && (
             <span className={`buddy-streak ${buddy.streak >= 7 ? 'hot' : ''}`}>
               连续 {buddy.streak} 天

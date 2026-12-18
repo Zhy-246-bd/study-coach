@@ -214,16 +214,19 @@ export default function BuddyClient({ initial: init, myCode, showTask: initShowT
               return (
                 <div className="buddy-card" key={b.id}>
                   <div className="buddy-top">
-                    <span className="buddy-ava-wrap">
+                    <Link href={`/me/buddies/${b.userId}/profile`} className="buddy-ava-wrap">
                       <Avatar name={b.name} src={b.avatar} size={40} />
                       {b.unread > 0 && (
                         <span className="chat-badge">{b.unread > 99 ? '99+' : b.unread}</span>
                       )}
-                    </span>
+                    </Link>
 
                     <div className="buddy-info">
                       <div className="buddy-name-row">
-                        <span className="buddy-name">{b.name}</span>
+                        {/* 名字和头像都能点进主页 */}
+                        <Link href={`/me/buddies/${b.userId}/profile`} className="buddy-name">
+                          {b.name}
+                        </Link>
                         {b.streak > 0 && (
                           <span className={`buddy-streak ${b.streak >= 7 ? 'hot' : ''}`}>
                             连续 {b.streak} 天
@@ -256,6 +259,13 @@ export default function BuddyClient({ initial: init, myCode, showTask: initShowT
                   </div>
 
                   <div className="buddy-actions">
+                    <Link
+                      className="nudge-btn"
+                      href={`/me/buddies/${b.userId}/profile`}
+                    >
+                      主页
+                    </Link>
+
                     <button
                       type="button"
                       className={`nudge-btn ${pokeDone ? 'spent' : ''}`}
@@ -267,16 +277,6 @@ export default function BuddyClient({ initial: init, myCode, showTask: initShowT
                       {pokeRest !== null && pokeRest > 0 && (
                         <span className="nudge-rest">{pokeRest}</span>
                       )}
-                    </button>
-
-                    <button
-                      type="button"
-                      className={`nudge-btn ${likeDone ? 'spent' : ''}`}
-                      disabled={!!busy || likeDone}
-                      onClick={() => nudge(b, 'like')}
-                      title={likeDone ? '今天已经赞过了' : '给个赞'}
-                    >
-                      👍 赞
                     </button>
 
                     <Link className="nudge-btn solid" href={`/me/buddies/${b.userId}`}>

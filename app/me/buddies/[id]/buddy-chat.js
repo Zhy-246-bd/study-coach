@@ -74,11 +74,21 @@ export default function BuddyChat({
     }
   }
 
+  /**
+   * 双击头像拍一拍（微信的做法）。
+   *
+   * 自己双击自己的头像 = 自己拍了拍自己，对方也会看到；
+   * 双击对方头像 = 拍了拍对方。
+   */
+  function onAvatarDouble(kind) {
+    nudge(kind);
+  }
+
   return (
     <div className="chat">
       <div className="chat-box buddy-thread" ref={boxRef}>
         {messages.length === 0 && (
-          <p className="buddy-empty">还没有消息。说句话，或者点下面的短语。</p>
+          <p className="buddy-empty">还没聊过。双击头像可以拍一拍。</p>
         )}
 
         {messages.map((m) => {
@@ -99,11 +109,18 @@ export default function BuddyChat({
 
           return (
             <div key={m.id} className={`msg ${mine ? 'me' : 'pet'}`}>
-              <Avatar
-                name={mine ? myName : buddyName}
-                src={mine ? myAvatar : buddyAvatar}
-                size={34}
-              />
+              <span
+                className="msg-ava"
+                onDoubleClick={() => onAvatarDouble(mine ? 'poke' : 'poke')}
+                title="双击拍一拍"
+                role="button"
+              >
+                <Avatar
+                  name={mine ? myName : buddyName}
+                  src={mine ? myAvatar : buddyAvatar}
+                  size={34}
+                />
+              </span>
               <div className={`bubble ${mine ? 'me' : 'pet'}`}>{m.text}</div>
             </div>
           );
