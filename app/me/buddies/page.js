@@ -51,6 +51,9 @@ export default async function BuddiesPage() {
           <p className="buddy-hero-sub">
             念给同学，或者让他扫你的二维码，就能加你
           </p>
+          <Link href="/me/moments" className="buddy-hero-moments">
+            看看大家的日常 →
+          </Link>
         </div>
       </div>
 

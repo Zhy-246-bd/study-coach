@@ -90,6 +90,13 @@ export default async function MePage() {
           <span>学习搭子</span>
           <span className="chev">›</span>
         </Link>
+        <Link className="setting-row" href="/me/moments">
+          <span>学习动态</span>
+          <span className="row-tail">
+            7 天消失
+            <span className="chev">›</span>
+          </span>
+        </Link>
         <Link className="setting-row" href="/me/settings">
           <span>设置</span>
           <span className="chev">›</span>
