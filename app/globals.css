@@ -2120,13 +2120,13 @@ a.buddy-btn { text-decoration: none; display: inline-flex; align-items: center; 
   min-height: 0;
 }
 /* 部分完成：比 tint 淡一档 */
-.strip-col.half .strip-bar i { background: color-mix(in srgb, var(--accent) 62%, transparent); }
+.strip-col.half .strip-bar i { background: rgba(26, 90, 114, 0.55); }
 /* 完全没做：用警示色，让"空着"这件事显眼 */
 .strip-col.miss .strip-bar { background: rgba(184, 80, 31, 0.12); }
 .strip-col.miss .strip-bar i { background: transparent; }
 /* 还没到的日子：整列压淡，不参与比较 */
 .strip-col.future .strip-bar { background: rgba(118, 118, 128, 0.06); }
-.strip-col.future .strip-day { color: color-mix(in srgb, var(--muted) 55%, transparent); }
+.strip-col.future .strip-day { color: rgba(138, 129, 117, 0.55); }
 /* 没有安排的日子 */
 .strip-col.rest .strip-bar { background: transparent; border: 0.5px dashed var(--line); }
 
@@ -2148,7 +2148,7 @@ a.buddy-btn { text-decoration: none; display: inline-flex; align-items: center; 
 }
 .strip-legend .dot:first-child { margin-left: 0; }
 .strip-legend .dot.full { background: var(--accent); }
-.strip-legend .dot.half { background: color-mix(in srgb, var(--accent) 62%, transparent); }
+.strip-legend .dot.half { background: rgba(26, 90, 114, 0.55); }
 .strip-legend .dot.miss { background: rgba(184, 80, 31, 0.35); }
 .strip-legend .dot.future { background: rgba(118, 118, 128, 0.18); }
 .strip-bar i.gray { background: rgba(118, 118, 128, 0.3); }
@@ -3269,4 +3269,165 @@ button.primary {
   font-size: 11.5px;
   color: var(--muted, #a89a86);
   line-height: 1.5;
+}
+/* ================= 学习数据页 ================= */
+.chart-card { padding: 16px 16px 14px; margin-top: 12px; }
+.chart-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.chart-title { margin: 0; font-size: 14.5px; font-weight: 600; color: var(--ink); }
+.chart-sub { font-size: 11.5px; color: var(--muted); }
+.chart-foot { margin: 12px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.6; }
+
+/* 近 30 天：细密柱子，强调"有没有断档" */
+.month-strip {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 96px;
+}
+.m-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  height: 100%;
+}
+.m-bar {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(118, 118, 128, 0.08);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.m-bar i {
+  display: block;
+  width: 100%;
+  background: var(--accent);
+  border-radius: 3px;
+  transition: height 0.3s ease;
+}
+.m-col.zero .m-bar { background: rgba(118, 118, 128, 0.06); }
+.m-col.today .m-bar { background: rgba(26, 90, 114, 0.16); }
+.m-col.today .m-bar i { background: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.m-day {
+  font-size: 9px;
+  color: var(--muted);
+  height: 12px;
+  line-height: 12px;
+  white-space: nowrap;
+}
+.m-col.today .m-day { color: var(--accent); font-weight: 600; }
+
+/* 各计划完成率：横向条形 */
+.plan-bars { display: flex; flex-direction: column; gap: 10px; }
+.plan-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: inherit;
+}
+.pb-name {
+  width: 96px;
+  flex: none;
+  font-size: 12.5px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pb-track {
+  flex: 1;
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(118, 118, 128, 0.12);
+  overflow: hidden;
+}
+.pb-track i { display: block; height: 100%; border-radius: 5px; transition: width 0.3s ease; }
+.pb-track i.good { background: var(--accent); }
+/* 不用 color-mix：部分浏览器不支持会退化成透明，直接写 rgba */
+.pb-track i.mid { background: rgba(26, 90, 114, 0.55); }
+.pb-track i.low { background: rgba(184, 80, 31, 0.45); }
+.pb-val {
+  width: 38px;
+  flex: none;
+  text-align: right;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 时段分布 */
+.tod-bars { display: flex; flex-direction: column; gap: 8px; }
+.tod-row { display: flex; align-items: center; gap: 10px; }
+.tod-label { width: 34px; flex: none; font-size: 12px; color: var(--ink); }
+.tod-track {
+  flex: 1;
+  height: 14px;
+  border-radius: 4px;
+  background: rgba(118, 118, 128, 0.1);
+  overflow: hidden;
+}
+.tod-track i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 4px;
+  transition: width 0.3s ease;
+}
+.tod-row.zero .tod-track { background: rgba(118, 118, 128, 0.05); }
+.tod-val {
+  width: 34px;
+  flex: none;
+  text-align: right;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 空状态 */
+.empty-hint { padding: 28px 20px; text-align: center; margin-top: 12px; }
+.empty-title { margin: 0 0 6px; font-size: 14.5px; font-weight: 600; color: var(--ink); }
+.empty-desc { margin: 0 0 16px; font-size: 12.5px; color: var(--muted); line-height: 1.6; }
+.inline-btn {
+  display: inline-block;
+  padding: 10px 20px;
+  border-radius: 999px;
+  text-decoration: none;
+  font-size: 13.5px;
+}
+/* 计划筛选 */
+.stats-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.filter-chip {
+  border: 0.5px solid var(--line, #e6ddcf);
+  background: var(--card, #fff);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 12.5px;
+  text-decoration: none;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.filter-chip.on {
+  border-color: var(--accent);
+  background: rgba(26, 90, 114, 0.08);
+  color: var(--accent);
+  font-weight: 600;
 }
