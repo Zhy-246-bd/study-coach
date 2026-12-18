@@ -1,5 +1,5 @@
 import { getCurrentUser } from '@/lib/auth';
-import { getPlan, updatePlan } from '@/lib/repo';
+import { getPlan, updatePlan, recordHourEdit } from '@/lib/repo';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -54,6 +54,15 @@ export async function POST(request, { params }) {
     day.capacity_hours = dayTotal;
 
     await updatePlan(user.id, id, plan);
+
+    // 留一条偏好证据：用户认为这类任务该是多久
+    await recordHourEdit({
+      goalId: id,
+      date,
+      taskIndex,
+      beforeHours: Number(before) || null,
+      hours: rounded,
+    });
 
     return Response.json({
       ok: true,
