@@ -1,4 +1,4 @@
-﻿import { getCurrentUser } from '@/lib/auth';
+import { getCurrentUser } from '@/lib/auth';
 import { getPlan, updatePlan, deleteCheckinsFrom, savePlan } from '@/lib/repo';
 import { applyScaleLoad, clampFactor } from '@/lib/apply';
 import { generatePlan } from '@/lib/generate';
@@ -77,16 +77,26 @@ export async function POST(request) {
     }
 
     if (action.type === 'create_plan') {
+      const workdayHours = Number(action.workday_hours ?? action.hours) || 2;
+      const weekendRaw = Number(action.weekend_hours);
+      const weekendHours = Number.isFinite(weekendRaw)
+        ? Math.min(12, Math.max(0.5, weekendRaw))
+        : Math.min(6, workdayHours + 1);
+
       const input = {
         title: action.title,
-        goal_type: 'exam',
+        goal_type: action.goal_type || 'exam',
         description: action.description || '',
         total_days: Number(action.total_days) || 30,
         start_date: todayISO(),
-        workday_hours: Number(action.hours) || 2,
-        weekend_hours: Math.min(6, (Number(action.hours) || 2) + 1),
-        disabled_weekdays: [],
+        workday_hours: workdayHours,
+        weekend_hours: weekendHours,
+        disabled_weekdays: Array.isArray(action.disabled_weekdays)
+          ? action.disabled_weekdays.map(Number).filter((d) => Number.isInteger(d) && d >= 1 && d <= 7)
+          : [],
         weak_points: Array.isArray(action.weak_points) ? action.weak_points.slice(0, 5) : [],
+        // 卷卷在对话里收到的课件大纲，原文交给排计划用
+        syllabus: typeof action.syllabus === 'string' ? action.syllabus : '',
         ability: 3,
       };
 

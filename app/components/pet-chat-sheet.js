@@ -7,9 +7,14 @@ export default function PetChatSheet({ open, onClose, myAvatar = '' }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [pending, setPending] = useState(null);
   const [undo, setUndo] = useState(null);
+  /** 建计划草稿：服务端每轮返回，下一轮原样带回去 */
+  const [planDraft, setPlanDraft] = useState(null);
+  const [missing, setMissing] = useState([]);
   const boxRef = useRef(null);
+  const fileRef = useRef(null);
 
   // 打开时看看有没有还能撤销的改动（存在本地，关掉也能恢复）
   useEffect(() => {
@@ -44,7 +49,9 @@ export default function PetChatSheet({ open, onClose, myAvatar = '' }) {
     } catch {
       /* 忽略 */
     }
-    setMessages([{ role: 'pet', text: '我在。有事直接说，改完能撤销。' }]);
+    setMessages([
+      { role: 'pet', text: '我在。有事直接说，改完能撤销。想加计划的话，把情况跟我说清楚就行，也可以直接发课件给我。' },
+    ]);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -64,26 +71,43 @@ export default function PetChatSheet({ open, onClose, myAvatar = '' }) {
 
   if (!open) return null;
 
-  async function send(text) {
+  function buildHistory() {
+    return messages
+      .filter((m) => m.role === 'user' || m.role === 'pet')
+      .slice(-6)
+      .map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', text: m.text }));
+  }
+
+  /** 服务端每轮都带回最新的计划草稿和还缺什么 */
+  function applyDraft(res) {
+    const d = res?.draft && typeof res.draft === 'object' ? res.draft : {};
+    setPlanDraft(Object.keys(d).length ? d : null);
+    setMissing(Array.isArray(res?.missing) ? res.missing : []);
+  }
+
+  async function send(text, extra = {}) {
     const msg = (text ?? input).trim();
-    if (!msg || busy) return;
+    if (!msg || busy || uploading) return;
 
     setInput('');
     setBusy(true);
     setPending(null);
     setUndo(null);
-    const history = messages.slice(-6).map((m) => ({ role: m.role, text: m.text }));
+    const history = buildHistory();
     setMessages((m) => [...m, { role: 'user', text: msg }]);
 
     try {
-      const res = await postJSON('/api/pet/chat', { message: msg, history });
+      const res = await postJSON('/api/pet/chat', {
+        message: msg,
+        history,
+        draft: planDraft || undefined,
+        syllabus: extra.syllabus || undefined,
+      });
+      applyDraft(res);
       setMessages((m) => [...m, { role: 'pet', text: res.reply }]);
 
       if (res.autoApply) {
-        setMessages((m) => [
-          ...m,
-          { role: 'pet', text: res.action.type === 'create_plan' ? '等我一下，正在排…' : '好，我改一下…' },
-        ]);
+        setMessages((m) => [...m, { role: 'pet', text: '好，我改一下…' }]);
         const r = await postJSON('/api/pet/act', { planId: res.target?.id, action: res.action });
         setMessages((m) => [...m, { role: 'pet', text: r.message }]);
         const entry = {
@@ -109,12 +133,65 @@ export default function PetChatSheet({ open, onClose, myAvatar = '' }) {
     }
   }
 
+  /** 上传课件：先解析出大纲，再带着大纲发给卷卷 */
+  async function uploadFiles(fileList) {
+    const files = Array.from(fileList || []).filter(Boolean);
+    if (!files.length || busy || uploading) return;
+
+    setBusy(true);
+    setUploading(true);
+    setPending(null);
+    setUndo(null);
+    setMessages((m) => [...m, { role: 'user', text: `📎 ${files.map((f) => f.name).join('、')}` }]);
+
+    try {
+      const fd = new FormData();
+      for (const f of files) fd.append('file', f);
+
+      const res = await fetch('/api/parse-file', { method: 'POST', body: fd }).then(async (r) => {
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok || data.error) throw new Error(data.error || '课件解析失败');
+        return data;
+      });
+
+      const outlineText = (res.outlineText || (res.outline || []).join('\n')).trim();
+      if (!outlineText) throw new Error('没从课件里读出章节，可以把目录直接打字发给我。');
+
+      const count = res.count ?? res.outline?.length ?? 0;
+      setMessages((m) => [
+        ...m,
+        { role: 'note', text: `已读取课件：${files.map((f) => f.name).join('、')}（${count} 条大纲）` },
+      ]);
+
+      const r = await postJSON('/api/pet/chat', {
+        message: `我把课件发给你了：${files.map((f) => f.name).join('、')}。`,
+        history: buildHistory(),
+        draft: planDraft || undefined,
+        syllabus: outlineText,
+      });
+      applyDraft(r);
+      setMessages((m) => [...m, { role: 'pet', text: r.reply }]);
+      if (r.summary) setPending(r);
+    } catch (err) {
+      setMessages((m) => [...m, { role: 'pet', text: err.message || '课件没读出来' }]);
+    } finally {
+      setBusy(false);
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  }
+
   async function act(action, planId, okText, planIds) {
     if (busy) return;
     setBusy(true);
     try {
       const r = await postJSON('/api/pet/act', { planId, planIds, action });
       setMessages((m) => [...m, { role: 'pet', text: r.message || okText }]);
+      if (action?.type === 'create_plan') {
+        // 建完了，草稿清空，下一份重新收集
+        setPlanDraft(null);
+        setMissing([]);
+      }
       setPending(null);
       setUndo(null);
       try {
@@ -129,6 +206,14 @@ export default function PetChatSheet({ open, onClose, myAvatar = '' }) {
     }
   }
 
+  function cancelPending() {
+    if (pending?.action?.type === 'create_plan') {
+      setPlanDraft(null);
+      setMissing([]);
+    }
+    setPending(null);
+  }
+
   return (
     <div className="sheet-mask" onClick={onClose} role="presentation">
       <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="和卷卷说话">
@@ -140,20 +225,26 @@ export default function PetChatSheet({ open, onClose, myAvatar = '' }) {
         </div>
 
         <div className="sheet-body" ref={boxRef}>
-          {messages.map((m, i) => (
-            <div key={i} className={`msg ${m.role === 'user' ? 'me' : 'pet'}`}>
-              {m.role === 'user' ? (
-                myAvatar ? (
-                  <img className="avatar" src={myAvatar} alt="" />
+          {messages.map((m, i) =>
+            m.role === 'note' ? (
+              <div key={i} className="sheet-note">
+                {m.text}
+              </div>
+            ) : (
+              <div key={i} className={`msg ${m.role === 'user' ? 'me' : 'pet'}`}>
+                {m.role === 'user' ? (
+                  myAvatar ? (
+                    <img className="avatar" src={myAvatar} alt="" />
+                  ) : (
+                    <span className="avatar me" aria-hidden />
+                  )
                 ) : (
-                  <span className="avatar me" aria-hidden />
-                )
-              ) : (
-                <img className="avatar" src="/pet-avatar.png" alt="" />
-              )}
-              <div className={`bubble ${m.role === 'user' ? 'me' : 'pet'}`}>{m.text}</div>
-            </div>
-          ))}
+                  <img className="avatar" src="/pet-avatar.png" alt="" />
+                )}
+                <div className={`bubble ${m.role === 'user' ? 'me' : 'pet'}`}>{m.text}</div>
+              </div>
+            ),
+          )}
 
           {undo && (
             <div className="action-card">
@@ -181,7 +272,7 @@ export default function PetChatSheet({ open, onClose, myAvatar = '' }) {
             <div className="action-card">
               <p className="action-text">{pending.summary}</p>
               <div className="action-btns">
-                <button className="buddy-btn" type="button" onClick={() => setPending(null)} disabled={busy}>
+                <button className="buddy-btn" type="button" onClick={cancelPending} disabled={busy}>
                   {pending.action?.type === 'undo' ? '不用了' : '算了'}
                 </button>
                 <button
@@ -204,6 +295,29 @@ export default function PetChatSheet({ open, onClose, myAvatar = '' }) {
           )}
         </div>
 
+        {/* 发课件 + 建计划进度 */}
+        <div className="sheet-tools">
+          <button
+            type="button"
+            className="sheet-attach"
+            onClick={() => fileRef.current?.click()}
+            disabled={busy || uploading}
+          >
+            {uploading ? '正在读课件…' : '📎 发课件'}
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".pptx,.pdf"
+            multiple
+            hidden
+            onChange={(e) => uploadFiles(e.target.files)}
+          />
+          {planDraft && missing.length > 0 && (
+            <span className="sheet-hint">还差：{missing.join('、')}</span>
+          )}
+        </div>
+
         <form
           className="sheet-input"
           onSubmit={(e) => {
@@ -215,9 +329,9 @@ export default function PetChatSheet({ open, onClose, myAvatar = '' }) {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="跟卷卷说点什么…"
-            disabled={busy}
+            disabled={busy || uploading}
           />
-          <button className="primary" type="submit" disabled={busy || !input.trim()}>
+          <button className="primary" type="submit" disabled={busy || uploading || !input.trim()}>
             发送
           </button>
         </form>
