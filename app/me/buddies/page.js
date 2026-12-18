@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
 import { listBuddies, listIncoming } from '@/lib/buddies';
 import { conversationMeta } from '@/lib/buddy-inbox';
+import { getShowTask } from '@/lib/buddy-chat';
 import { ensureUserCode } from '@/lib/repo';
 import BuddyClient from './buddy-client';
 
@@ -12,10 +13,11 @@ export default async function BuddiesPage() {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
 
-  const [buddies, incoming, code] = await Promise.all([
+  const [buddies, incoming, code, showTask] = await Promise.all([
     listBuddies(user.id),
     listIncoming(user.id),
     ensureUserCode(user.id),
+    getShowTask(user.id),
   ]);
 
   const meta = await conversationMeta(
@@ -51,6 +53,7 @@ export default async function BuddiesPage() {
       <BuddyClient
         initial={{ conversations, incoming }}
         myCode={code}
+        showTask={showTask}
       />
     </div>
   );

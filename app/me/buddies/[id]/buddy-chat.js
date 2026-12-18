@@ -50,6 +50,21 @@ export default function BuddyChat({ buddyId, meId, initial }) {
     }
   }
 
+  /** 拍一拍 / 点赞：像微信一样作为系统提示出现在对话里 */
+  async function nudge(kind) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const res = await postJSON(`/api/buddies/${buddyId}/nudge`, { kind });
+      setMessages(res.messages || []);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="chat">
       <div className="chat-box buddy-thread" ref={boxRef}>
@@ -59,6 +74,20 @@ export default function BuddyChat({ buddyId, meId, initial }) {
 
         {messages.map((m) => {
           const mine = m.from_id === meId;
+          const kind = m.kind || 'text';
+
+          // 拍一拍 / 点赞不画气泡，居中显示一行灰字（微信的做法）
+          if (kind === 'poke' || kind === 'like') {
+            return (
+              <div className="nudge-line" key={m.id}>
+                {mine ? '你' : '对方'}
+                {kind === 'poke' ? ' 拍了拍 ' : ' 给 '}
+                {mine ? '对方' : '你'}
+                {kind === 'like' ? ' 点了个赞' : ''}
+              </div>
+            );
+          }
+
           return (
             <div key={m.id} className={`msg ${mine ? 'me' : 'pet'}`}>
               <span className={`avatar ${mine ? 'me' : 'buddy'}`} aria-hidden />
@@ -87,6 +116,15 @@ export default function BuddyChat({ buddyId, meId, initial }) {
           send();
         }}
       >
+        <button
+          className="nudge-inline"
+          type="button"
+          onClick={() => nudge('poke')}
+          disabled={busy}
+          title="拍一拍"
+        >
+          👋
+        </button>
         <input
           value={text}
           onChange={(e) => setText(e.target.value.slice(0, 200))}
