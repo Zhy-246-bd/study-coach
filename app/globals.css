@@ -2028,10 +2028,19 @@ a.buddy-btn { text-decoration: none; display: inline-flex; align-items: center; 
 .report-count b { font-size: 22px; color: var(--ink); }
 .report-hours { margin: 0; font-size: 12.5px; color: var(--muted); }
 
-.week-strip { display: flex; justify-content: space-between; gap: 6px; }
-
-.strip-col { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1; }
-
+/* 柱状图：每列平分宽度，但柱子本身有上限宽度，
+   否则宽屏下四根柱子会变成四个大色块 */
+/* 固定列宽而不是平分：平分会让柱子散得很开，看着像孤立元素 */
+.week-strip { display: flex; justify-content: flex-start; gap: 10px; flex-wrap: nowrap; overflow-x: auto; }
+.strip-col { display: flex; flex-direction: column; align-items: center; gap: 5px; flex: 0 0 40px; }
+.strip-num {
+  font-size: 10.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  height: 14px;
+  line-height: 14px;
+}
+.strip-col.future .strip-num { color: transparent; }
 .strip-dot {
   width: 100%;
   height: 26px;
@@ -2093,35 +2102,55 @@ a.buddy-btn { text-decoration: none; display: inline-flex; align-items: center; 
 
 .strip-bar {
   width: 100%;
-  height: 46px;
+  max-width: 34px;
+  height: 52px;
   border-radius: 6px;
-  background: rgba(118, 118, 128, 0.12);
+  background: rgba(118, 118, 128, 0.1);
   display: flex;
   align-items: flex-end;
   overflow: hidden;
+  transition: background 0.2s ease;
 }
-
 .strip-bar i {
   display: block;
   width: 100%;
-  min-height: 3px;
   background: var(--accent);
-  border-radius: 6px 6px 0 0;
-  transition: height 0.3s ease;
+  border-radius: 5px 5px 0 0;
+  transition: height 0.35s ease;
+  min-height: 0;
 }
+/* 部分完成：比 tint 淡一档 */
+.strip-col.half .strip-bar i { background: color-mix(in srgb, var(--accent) 62%, transparent); }
+/* 完全没做：用警示色，让"空着"这件事显眼 */
+.strip-col.miss .strip-bar { background: rgba(184, 80, 31, 0.12); }
+.strip-col.miss .strip-bar i { background: transparent; }
+/* 还没到的日子：整列压淡，不参与比较 */
+.strip-col.future .strip-bar { background: rgba(118, 118, 128, 0.06); }
+.strip-col.future .strip-day { color: color-mix(in srgb, var(--muted) 55%, transparent); }
+/* 没有安排的日子 */
+.strip-col.rest .strip-bar { background: transparent; border: 0.5px dashed var(--line); }
 
-.apply-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin-bottom: 10px;
-  font-size: 14px;
+/* 图例 */
+.strip-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 10px;
+  font-size: 10.5px;
+  color: var(--muted);
 }
-
-.apply-options { display: flex; gap: 8px; }
-.apply-options .wd { flex: 1; text-align: center; padding: 9px 0; }
-.apply-manual { display: flex; flex-direction: column; gap: 10px; }
-.apply-options .wd { white-space: nowrap; }
+.strip-legend .dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  margin-left: 6px;
+}
+.strip-legend .dot:first-child { margin-left: 0; }
+.strip-legend .dot.full { background: var(--accent); }
+.strip-legend .dot.half { background: color-mix(in srgb, var(--accent) 62%, transparent); }
+.strip-legend .dot.miss { background: rgba(184, 80, 31, 0.35); }
+.strip-legend .dot.future { background: rgba(118, 118, 128, 0.18); }
 .strip-bar i.gray { background: rgba(118, 118, 128, 0.3); }
 .apply-head { width: 100%; }
 

@@ -475,7 +475,28 @@ function ReportBody({ data }) {
   const maxH = Math.max(planH, doneH, 1);
 
   const days = stats.by_weekday || [];
+  const today = stats.today || '';
   const level = (r) => (r >= 0.99 ? 'full' : r >= 0.5 ? 'half' : r > 0 ? 'little' : 'none');
+
+  // 一天的柱子状态：已过且没做 / 已过部分完成 / 已完成 / 还没到
+  const stateOf = (d) => {
+    if (today && d.date && d.date > today) return 'future';
+    if (d.tasks === 0) return 'rest';
+    if (d.rate >= 0.99) return 'full';
+    if (d.rate > 0) return 'half';
+    return 'miss';
+  };
+
+  /**
+   * 把"完成率"映射成柱高。
+   * 直接按比例画时，完成 10% 的柱子只有 4px，看不出差别；
+   * 所以给一点基础高度，让"做了但不多"也能看见。
+   */
+  const heightOf = (d) => {
+    if (d.tasks === 0) return 0;
+    if (d.done === 0) return 0;
+    return Math.max(12, Math.round((d.done / d.tasks) * 100));
+  };
 
   const summary = report.summary || '';
   const stop = summary.search(/[。！？]/);
@@ -493,16 +514,39 @@ function ReportBody({ data }) {
       </div>
 
       <div className="strip-block">
-        <p className="strip-caption">本周每天做了多少</p>
+        <p className="strip-caption">
+          本周每天做了多少
+          <span className="strip-legend">
+            <i className="dot full" />做完
+            <i className="dot half" />做了一部分
+            <i className="dot miss" />没做
+            <i className="dot future" />还没到
+          </span>
+        </p>
         <div className="week-strip">
-          {days.map((d) => (
-            <div className="strip-col" key={d.weekday}>
-              <span className="strip-bar" title={`${d.done}/${d.tasks} 项`}>
-                {d.rate > 0 && <i style={{ height: `${Math.round((d.rate || 0) * 100)}%` }} />}
-              </span>
-              <span className="strip-day">{d.weekday}</span>
-            </div>
-          ))}
+          {days.map((d) => {
+            const st = stateOf(d);
+            return (
+              <div className={`strip-col ${st}`} key={d.weekday}>
+                <span className="strip-num">
+                  {st === 'future' ? '' : d.tasks ? `${d.done}/${d.tasks}` : '—'}
+                </span>
+                <span
+                  className="strip-bar"
+                  title={
+                    st === 'future'
+                      ? `${d.weekday} 还没到`
+                      : d.tasks
+                        ? `${d.weekday}：完成 ${d.done}/${d.tasks} 项`
+                        : `${d.weekday}：没有安排`
+                  }
+                >
+                  <i style={{ height: `${heightOf(d)}%` }} />
+                </span>
+                <span className="strip-day">{d.weekday}</span>
+              </div>
+            );
+          })}
         </div>
       </div>
 
