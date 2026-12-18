@@ -4,8 +4,15 @@
   "version": "0.1.0",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build && node scripts/copy-pdf-worker.mjs",
     "start": "next start"
+  },
+  "allowScripts": {
+    "@netlify/plugin-nextjs": true,
+    "sharp": true,
+    "esbuild": true,
+    "@parcel/watcher": true,
+    "unrs-resolver": true
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",

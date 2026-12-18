@@ -3,7 +3,10 @@
   publish = ".next"
 
 [build.environment]
-  NODE_VERSION = "22"
+  # pdf-parse v2 依赖 DOMMatrix 等 Web API，Node 22 的函数运行时没有，
+  # 会在上传 PDF 时抛 "ReferenceError: DOMMatrix is not defined"。
+  # Node 24 自带这些 API，所以构建和函数运行时都升到 24。
+  NODE_VERSION = "24"
 
 # Netlify 的 Next.js 运行时：让 SSR 和 API 路由跑在函数里
 [[plugins]]
