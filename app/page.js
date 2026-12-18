@@ -3,6 +3,8 @@ import { getCurrentUser } from '@/lib/auth';
 import { listPlans, listPlansInRange, getCheckinsInRange } from '@/lib/repo';
 import { todayISO, formatDayLabel, buildToday } from '@/lib/today';
 import { monthRange, buildMonthGrid } from '@/lib/calendar';
+import { getProgress, countStreak, compareText, weekCompareText } from '@/lib/progress';
+import { parseDate, fmtDate, addDays } from '@/lib/dates';
 import MonthCalendar from './components/month-calendar';
 import TodayBoard from './today-board';
 
@@ -52,6 +54,28 @@ export default async function Home({ searchParams }) {
   const cells = buildMonthGrid(year, month, { selected, today, marks });
   const isToday = selected === today;
 
+  // ---- 动力相关：投入时长、对比、连续天数 ----
+  // 只在看"今天"时算，看历史日期时顶部那些对比没有意义
+  let stats = null;
+  if (isToday) {
+    const progress = await getProgress(user.id, today, view.total);
+
+    // 连续天数：用最近 60 天的完成日期算，和卷卷的口径保持一致
+    const recentStart = fmtDate(addDays(parseDate(today), -60));
+    const since60 = await getCheckinsInRange(user.id, recentStart, today);
+    const doneDays = new Set(since60.filter((c) => c.status === 'done').map((c) => c.date));
+    const streak = countStreak(doneDays, today);
+
+    stats = {
+      minutes: progress.today.minutes,
+      done: progress.today.done,
+      total: view.total,
+      streak,
+      compare: compareText(progress),
+      weekCompare: weekCompareText(progress),
+    };
+  }
+
   return (
     <div className="wrap">
       <header className="page-head">
@@ -67,6 +91,7 @@ export default async function Home({ searchParams }) {
         date={selected}
         label={isToday ? '今天' : ''}
         hasPlans={plans.length > 0}
+        stats={stats}
       />
 
       {/* 2. 看别的日子 */}
