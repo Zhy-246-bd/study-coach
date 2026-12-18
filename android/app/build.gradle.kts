@@ -1,4 +1,4 @@
-﻿plugins {
+plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
@@ -6,7 +6,7 @@
 
 android {
   namespace = "com.zhy.studycoach"
-  compileSdk = 36
+  compileSdk = 37
   defaultConfig {
     applicationId = "com.zhy.studycoach"
     minSdk = 24
@@ -24,6 +24,8 @@ android {
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
+    // minSdk 24 要用 java.time.LocalDate，需要开脱糖
+    isCoreLibraryDesugaringEnabled = true
   }
   buildFeatures {
     compose = true
@@ -85,5 +87,18 @@ dependencies {
   implementation(libs.androidx.navigation3.ui)
   implementation(libs.androidx.navigation3.runtime)
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+
+  // 二维码：生成（我的二维码）+ 扫描（加搭子）
+  implementation(libs.zxing)
+  implementation(libs.camerax)
+  implementation(libs.camerax.lifecycle)
+  implementation(libs.camerax.view)
+  implementation(libs.mlkit.barcode)
+
+  // 3D 展示卷卷形象
+  implementation(libs.sceneview)
+
+  // java.time 在 Android 7（API 24）上的脱糖支持
+  coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }
 

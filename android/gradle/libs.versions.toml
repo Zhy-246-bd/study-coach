@@ -1,5 +1,5 @@
 [versions]
-androidGradlePlugin = "9.0.1"
+androidGradlePlugin = "9.1.1"
 androidxCore = "1.18.0"
 androidxLifecycle = "2.10.0"
 androidxActivity = "1.13.0"
@@ -39,6 +39,16 @@ androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", vers
 androidx-lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "lifecycleViewmodelNav3" }
 androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "androidxWork" }
 androidx-compose-material-icons-core = { group = "androidx.compose.material", name = "material-icons-core" }
+
+# 二维码：生成 + 识别
+zxing = { module = "com.google.zxing:core", version = "3.5.4" }
+camerax = { module = "androidx.camera:camera-camera2", version = "1.7.0" }
+camerax-lifecycle = { module = "androidx.camera:camera-lifecycle", version = "1.7.0" }
+camerax-view = { module = "androidx.camera:camera-view", version = "1.7.0" }
+mlkit-barcode = { module = "com.google.mlkit:barcode-scanning", version = "17.3.0" }
+
+# 3D（卷卷形象）
+sceneview = { module = "io.github.sceneview:sceneview-compose-android", version = "4.79.0" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "androidGradlePlugin" }

@@ -6,9 +6,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.zhy.studycoach.data.BuddyList
+import com.zhy.studycoach.data.LoadSuggestion
+import com.zhy.studycoach.data.Message
+import com.zhy.studycoach.data.ChatRules
+import com.zhy.studycoach.data.PetNudge
+import com.zhy.studycoach.data.PetState
 import com.zhy.studycoach.data.PlanRecord
+import com.zhy.studycoach.data.Profile
+import com.zhy.studycoach.data.ProfileRules
 import com.zhy.studycoach.data.Remote
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import com.zhy.studycoach.data.Syncer
+import com.zhy.studycoach.data.SyncReport
 import com.zhy.studycoach.data.Store
+import com.zhy.studycoach.data.str
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -31,8 +44,591 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     var version by mutableStateOf(0)
         private set
 
+    /* ---------------- 我的 ---------------- */
+
+    /** 云端个人资料（含学习号）；null 表示还没加载或加载失败 */
+    var profile by mutableStateOf<Profile?>(null)
+        private set
+    var profileLoading by mutableStateOf(false)
+        private set
+    var profileError by mutableStateOf<String?>(null)
+        private set
+
+    /* ---------------- 搭子 ---------------- */
+
+    var buddies by mutableStateOf<BuddyList>(BuddyList())
+        private set
+    var buddiesLoading by mutableStateOf(false)
+        private set
+    var buddiesError by mutableStateOf<String?>(null)
+
+    /** 正在处理中的邀请 id，用于禁用按钮防重复点击 */
+    var busyBuddyId by mutableStateOf<String?>(null)
+        private set
+
+    /** 邀请结果提示 */
+    var buddyToast by mutableStateOf<String?>(null)
+
     init {
+        // 先读本地缓存，界面立刻有内容。
+        // 同步相关的字段在后面声明，这里不能碰，所以同步放到 syncAll 首次调用时做。
         refresh()
+    }
+
+    /** 拉搭子列表 */
+    fun loadBuddies() {
+        if (buddiesLoading || !loggedIn) return
+        buddiesLoading = true
+        buddiesError = null
+        viewModelScope.launch {
+            try {
+                buddies = remote.fetchBuddies()
+            } catch (e: Exception) {
+                buddiesError = e.message ?: "搭子列表加载失败"
+            } finally {
+                buddiesLoading = false
+            }
+        }
+    }
+
+    /** 按手机号或学习号邀请 */
+    fun inviteBuddy(phoneOrCode: String, done: (Boolean) -> Unit = {}) {
+        if (buddiesLoading) return
+        buddiesLoading = true
+        buddiesError = null
+        viewModelScope.launch {
+            try {
+                val msg = remote.inviteBuddy(phoneOrCode)
+                buddyToast = msg
+                // 刷新一下，把"发出的邀请"补上
+                buddies = remote.fetchBuddies()
+                done(true)
+            } catch (e: Exception) {
+                buddiesError = e.message ?: "邀请失败"
+                done(false)
+            } finally {
+                buddiesLoading = false
+            }
+        }
+    }
+
+    /** 同意或拒绝邀请 */
+    fun decideBuddy(id: String, action: String) {
+        if (busyBuddyId != null) return
+        busyBuddyId = id
+        buddiesError = null
+        viewModelScope.launch {
+            try {
+                remote.decideBuddy(id, action)
+                buddyToast = if (action == "accept") "已同意" else "已拒绝"
+                buddies = remote.fetchBuddies()
+            } catch (e: Exception) {
+                buddiesError = e.message ?: "处理失败"
+            } finally {
+                busyBuddyId = null
+            }
+        }
+    }
+
+    /** 解除搭子 */
+    fun removeBuddy(id: String) {
+        if (busyBuddyId != null) return
+        busyBuddyId = id
+        viewModelScope.launch {
+            try {
+                remote.removeBuddy(id)
+                buddies = remote.fetchBuddies()
+            } catch (e: Exception) {
+                buddiesError = e.message ?: "解除失败"
+            } finally {
+                busyBuddyId = null
+            }
+        }
+    }
+
+    /* ---------------- 编辑资料 ---------------- */
+
+    var profileSaving by mutableStateOf(false)
+        private set
+    var profileSaveError by mutableStateOf<String?>(null)
+
+    /**
+     * 保存昵称 / 头像。本地先校验，再发请求。
+     * @param onDone 成功回调
+     */
+    fun saveProfile(nickname: String?, avatar: String?, onDone: () -> Unit = {}) {
+        if (profileSaving) return
+
+        // 本地先挡一遍，错误立刻显示
+        nickname?.let { n ->
+            ProfileRules.checkNickname(n)?.let { msg ->
+                profileSaveError = msg
+                return
+            }
+        }
+        avatar?.let { a ->
+            ProfileRules.checkAvatar(a)?.let { msg ->
+                profileSaveError = msg
+                return
+            }
+        }
+
+        profileSaving = true
+        profileSaveError = null
+        viewModelScope.launch {
+            try {
+                val p = remote.updateProfile(nickname, avatar)
+                profile = p
+                if (p.nickname.isNotBlank()) {
+                    this@AppVm.nickname = p.nickname
+                    store.setSetting("nickname", p.nickname)
+                }
+                // 我的页里的搭子名字用的是云端快照，改完刷新一下
+                buddies = remote.fetchBuddies()
+                onDone()
+            } catch (e: Exception) {
+                profileSaveError = e.message ?: "保存失败"
+            } finally {
+                profileSaving = false
+            }
+        }
+    }
+
+    /* ---------------- 搭子聊天 ---------------- */
+
+    /** 当前会话的消息（按时间正序） */
+    var messages by mutableStateOf<List<Message>>(emptyList())
+        private set
+    var chatLoading by mutableStateOf(false)
+        private set
+    var chatSending by mutableStateOf(false)
+        private set
+    var chatError by mutableStateOf<String?>(null)
+
+    /** 当前会话对应的对方 user id，用于丢弃串台的结果 */
+    private var chatPeer: String = ""
+
+    fun openChat(peerUserId: String) {
+        if (peerUserId.isBlank()) {
+            chatError = "找不到对方的账号"
+            return
+        }
+        chatPeer = peerUserId
+        messages = emptyList()
+        chatError = null
+        loadMessages()
+    }
+
+    fun loadMessages() {
+        val peer = chatPeer
+        if (peer.isBlank() || chatLoading) return
+        chatLoading = true
+        viewModelScope.launch {
+            try {
+                val page = remote.fetchMessages(peer)
+                // 期间如果切到别的会话，丢弃这次结果
+                if (peer == chatPeer) messages = page.messages
+            } catch (e: Exception) {
+                if (peer == chatPeer) chatError = e.message ?: "读不到消息"
+            } finally {
+                chatLoading = false
+            }
+        }
+    }
+
+    /**
+     * 发一条消息。
+     * 成功后列表直接换成服务端返回的，不用再拉一次。
+     */
+    fun sendMessage(text: String, onSent: () -> Unit = {}) {
+        val peer = chatPeer
+        val body = text.trim()
+        if (peer.isBlank() || chatSending) return
+        ChatRules.check(body)?.let { msg ->
+            chatError = msg
+            return
+        }
+
+        chatSending = true
+        chatError = null
+        viewModelScope.launch {
+            try {
+                val page = remote.sendMessage(peer, body)
+                if (peer == chatPeer) {
+                    messages = page.messages
+                    onSent()
+                }
+                // 顺带刷新搭子列表，让"最后一条消息"预览同步
+                buddies = runCatching { remote.fetchBuddies() }.getOrDefault(buddies)
+            } catch (e: Exception) {
+                if (peer == chatPeer) chatError = e.message ?: "发送失败"
+            } finally {
+                chatSending = false
+            }
+        }
+    }
+
+    /* ---------------- 卷卷对话 ---------------- */
+
+    var petChatTurns by mutableStateOf<List<PetTurn>>(emptyList())
+        private set
+    var petChatSending by mutableStateOf(false)
+        private set
+    var petChatError by mutableStateOf<String?>(null)
+
+    /** 正在等待的回复占位（界面上显示"卷卷正在想…"） */
+    var petChatPending by mutableStateOf<String?>(null)
+        private set
+
+    /** 待确认的动作（确认卡片背后的原始 JSON） */
+    private var pendingAction: org.json.JSONObject? = null
+    private var pendingPlanId: String? = null
+
+    /**
+     * 建计划的草稿（服务端每轮返回，下一轮原样带回去）。
+     * 客户端不解析里面的字段，只负责保存和回传。
+     */
+    private var planDraft: org.json.JSONObject? = null
+
+    /** 草稿还缺什么，显示在输入框上方；null 表示没在收集计划 */
+    var petChatDraftNotice by mutableStateOf<String?>(null)
+        private set
+
+    /** 最近几轮对话，转成服务端要的 history 格式 */
+    private fun petHistory(): List<Pair<String, String>> =
+        petChatTurns
+            .filter { it is PetTurn.Mine || it is PetTurn.Reply }
+            .takeLast(6)
+            .mapNotNull { t ->
+                when (t) {
+                    is PetTurn.Mine -> "user" to t.text
+                    is PetTurn.Reply -> "assistant" to t.text
+                    else -> null
+                }
+            }
+            .filter { it.second.isNotBlank() }
+
+    /**
+     * 发一句话给卷卷。
+     *
+     * 服务端返回的 action 决定下一步：
+     *  - autoApply=true → 直接执行，显示结果
+     *  - 需要确认的（删除、撤销、新建）→ 弹出确认卡片
+     */
+    fun sendPetMessage(text: String) {
+        val msg = text.trim()
+        if (msg.isEmpty() || petChatSending) return
+
+        // 历史要在加入这一句之前取，否则会导致历史错位
+        val history = petHistory()
+
+        petChatSending = true
+        petChatError = null
+        petChatPending = msg
+        petChatTurns = petChatTurns + PetTurn.Mine(msg)
+        pendingAction = null
+
+        viewModelScope.launch {
+            try {
+                val o = remote.petChat(msg, history, planDraft)
+                handlePetChatResponse(o)
+            } catch (e: Exception) {
+                petChatError = e.message ?: "卷卷没听清，再说一次？"
+            } finally {
+                petChatSending = false
+                petChatPending = null
+            }
+        }
+    }
+
+    /**
+     * 把上传的课件发给卷卷：先解析出大纲，再带着大纲聊天。
+     */
+    fun sendPetCourseware(name: String, bytes: ByteArray, mime: String) {
+        if (petChatSending) return
+        if (bytes.isEmpty()) {
+            petChatError = "这个文件是空的"
+            return
+        }
+
+        val history = petHistory()
+
+        petChatSending = true
+        petChatError = null
+        petChatPending = "正在看课件…"
+        petChatTurns = petChatTurns + PetTurn.Mine("📎 $name")
+        pendingAction = null
+
+        viewModelScope.launch {
+            try {
+                val parsed = remote.parseCourseware(bytes, name, mime)
+                val outline = parsed.outlineText.trim()
+                if (outline.isEmpty()) {
+                    throw IllegalStateException("没从课件里读出章节，可以把目录直接打字发给我。")
+                }
+
+                petChatTurns = petChatTurns + PetTurn.Note(
+                    "已读取课件：$name（${parsed.outline.size} 条大纲）",
+                    ok = true,
+                )
+                petChatPending = "卷卷正在看课件…"
+
+                val o = remote.petChat(
+                    message = "我把课件发给你了：$name。",
+                    history = history,
+                    draft = planDraft,
+                    syllabus = outline,
+                )
+                handlePetChatResponse(o)
+            } catch (e: Exception) {
+                petChatError = e.message ?: "课件没读出来"
+            } finally {
+                petChatSending = false
+                petChatPending = null
+            }
+        }
+    }
+
+    /** 处理 /api/pet/chat 的返回：存草稿、按 action 决定直接执行还是弹确认 */
+    private suspend fun handlePetChatResponse(o: org.json.JSONObject) {
+        val reply = o.str("reply")
+        val action = o.optJSONObject("action")
+        val summary = o.str("summary")
+        val autoApply = o.optBoolean("autoApply")
+        val targetId = o.optJSONObject("target")?.str("id").orEmpty()
+
+        // 保存/清空建计划草稿
+        val draftObj = o.optJSONObject("draft")
+        planDraft = if (draftObj != null && draftObj.length() > 0) draftObj else null
+
+        val missingArr = o.optJSONArray("missing")
+        val missing = buildList {
+            if (missingArr != null) {
+                for (i in 0 until missingArr.length()) {
+                    val s = missingArr.optString(i).trim()
+                    if (s.isNotEmpty()) add(s)
+                }
+            }
+        }
+        petChatDraftNotice = if (planDraft != null && missing.isNotEmpty()) {
+            "建计划还差：" + missing.joinToString("、")
+        } else {
+            null
+        }
+
+        petChatTurns = petChatTurns + PetTurn.Reply(
+            reply.ifBlank { "我在听，你接着说。" },
+        )
+
+        val type = action?.str("type").orEmpty()
+        when {
+            type.isBlank() || type == "none" -> Unit
+
+            autoApply -> {
+                // 直接执行
+                runPetAct(action!!, targetId.takeIf { it.isNotBlank() }, auto = true)
+            }
+
+            summary.isNotBlank() -> {
+                // 需要确认
+                pendingAction = action
+                pendingPlanId = targetId.takeIf { it.isNotBlank() }
+                petChatTurns = petChatTurns + PetTurn.Confirm(summary)
+            }
+        }
+    }
+
+    /** 用户点了「改吧」 */
+    fun confirmPetAction() {
+        val action = pendingAction ?: return
+        val planId = pendingPlanId
+        pendingAction = null
+        pendingPlanId = null
+        petChatTurns = petChatTurns.filterNot { it is PetTurn.Confirm }
+        viewModelScope.launch { runPetAct(action, planId, auto = false) }
+    }
+
+    /** 用户点了「算了」 */
+    fun declinePetAction() {
+        val wasCreate = pendingAction?.str("type") == "create_plan"
+        pendingAction = null
+        pendingPlanId = null
+        if (wasCreate) {
+            planDraft = null
+            petChatDraftNotice = null
+        }
+        petChatTurns = petChatTurns.filterNot { it is PetTurn.Confirm } +
+            PetTurn.Note("那就不改了", ok = true)
+    }
+
+    /** 真正去执行动作 */
+    private suspend fun runPetAct(
+        action: org.json.JSONObject,
+        planId: String?,
+        auto: Boolean,
+    ) {
+        petChatSending = true
+        try {
+            val res = remote.petAct(action, planId)
+            val msg = res.str("message").ifBlank { "改好了" }
+            petChatTurns = petChatTurns + PetTurn.Note(msg, ok = true)
+
+            val type = action.str("type")
+            if (type == "create_plan") {
+                // 建完了，草稿清空，下一份重新收集
+                planDraft = null
+                petChatDraftNotice = null
+            }
+
+            // 云端的计划变了，拉一次同步，让手机里也看到
+            if (type in listOf("set_daily_hours", "update_weak", "create_plan", "delete_plan", "undo")) {
+                syncAll(silent = true)
+            }
+        } catch (e: Exception) {
+            petChatTurns = petChatTurns +
+                PetTurn.Note(e.message ?: "没改成，再试一次", ok = false)
+        } finally {
+            petChatSending = false
+        }
+    }
+
+    var pet by mutableStateOf<PetState?>(null)
+        private set
+    var petLoading by mutableStateOf(false)
+        private set
+    var petError by mutableStateOf<String?>(null)
+
+    /* ---------------- 每天学多久的建议 ---------------- */
+
+    var loadSuggestion by mutableStateOf<LoadSuggestion?>(null)
+        private set
+    var loadSuggestLoading by mutableStateOf(false)
+        private set
+    var loadApplyError by mutableStateOf<String?>(null)
+
+    /** 正在按建议调整 */
+    var loadApplying by mutableStateOf(false)
+        private set
+
+    private var suggestFor: String? = null
+
+    /**
+     * 拉一次建议。同一个计划不重复请求，除非 force。
+     */
+    fun loadSuggestion(planId: String, force: Boolean = false) {
+        if (!force && suggestFor == planId && loadSuggestion != null) return
+        if (loadSuggestLoading || !loggedIn) return
+
+        suggestFor = planId
+        loadSuggestLoading = true
+        loadApplyError = null
+        viewModelScope.launch {
+            try {
+                loadSuggestion = remote.fetchLoadSuggestion(planId)
+            } finally {
+                loadSuggestLoading = false
+            }
+        }
+    }
+
+    /**
+     * 按建议调整每天的任务量。
+     *
+     * 云端改完后本地日程不会自动变（服务端没有取完整日程的接口），
+     * 所以要在界面上明说这一点。
+     */
+    fun applySuggestion(planId: String, load: Double, onDone: (Boolean) -> Unit = {}) {
+        if (loadApplying) return
+        loadApplying = true
+        loadApplyError = null
+        viewModelScope.launch {
+            try {
+                remote.applyLoad(planId, load)
+                onDone(true)
+            } catch (e: Exception) {
+                loadApplyError = e.message ?: "调整失败"
+                onDone(false)
+            } finally {
+                loadApplying = false
+            }
+        }
+    }
+
+    /**
+     * 拉卷卷状态。
+     * 网络不通时退回本地数据算一个，保证页面永远有内容可看。
+     */
+    fun loadPet() {
+        if (petLoading || !loggedIn) return
+        petLoading = true
+        petError = null
+        viewModelScope.launch {
+            try {
+                pet = remote.fetchPet()
+            } catch (e: Exception) {
+                petError = e.message ?: "卷卷状态没取到"
+                pet = pet ?: localPetFallback()
+            } finally {
+                petLoading = false
+            }
+        }
+    }
+
+    /** 离线兜底：用本地打卡数据猜一个状态 */
+    private fun localPetFallback(): PetState {
+        val p = current ?: return PetState()
+        val (done, total) = store.todayCounts(p)
+        val s = store.streak(p)
+        val state = when {
+            total == 0 -> "normal"
+            done >= total -> "happy"
+            done > 0 -> "normal"
+            else -> "waiting"
+        }
+        return PetState(
+            ok = true,
+            state = state,
+            cn = when (state) {
+                "happy" -> "精神不错"
+                "waiting" -> "等你回来"
+                else -> "还行"
+            },
+            line = when (state) {
+                "happy" -> "今天的任务都完成了，你真厉害。"
+                "waiting" -> "今天还没开始呢，一起做一点吧。"
+                else -> "慢慢来，做一点是一点。"
+            },
+            streak = s.current,
+            done = done,
+            total = total,
+            left = (total - done).coerceAtLeast(0),
+        )
+    }
+
+    /** 拉一次个人资料。失败不抛错，交给界面显示提示 */
+    fun loadProfile(force: Boolean = false) {
+        if (profileLoading) return
+        if (!force && profile != null) return
+        if (!loggedIn) return
+
+        profileLoading = true
+        profileError = null
+        viewModelScope.launch {
+            try {
+                val p = remote.fetchProfile()
+                profile = p
+                if (p.id.isNotBlank()) remote.myUserId = p.id
+                // 云端昵称优先，没有就用本地设置过的
+                p.nickname.takeIf { it.isNotBlank() }?.let {
+                    nickname = it
+                    store.setSetting("nickname", it)
+                }
+            } catch (e: Exception) {
+                profileError = e.message ?: "资料加载失败"
+            } finally {
+                profileLoading = false
+            }
+        }
     }
 
     fun refresh() {
@@ -60,19 +656,216 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         store.setSetting("remind", if (on) "1" else "0")
     }
 
+    /**
+     * 打卡 / 取消打卡。
+     *
+     * 顺序：先写本地并刷新界面（用户要立刻看到勾），
+     * 再把这次操作排进待推送队列，然后后台推云端。
+     * 网络失败不影响打卡本身，下次同步会补上。
+     */
     fun checkout(planId: String, date: String, index: Int, hours: Double, done: Boolean) {
-        store.setCheckin(planId, date, index, if (done) "done" else "none", if (done) hours else null)
+        val status = if (done) "done" else "none"
+        val h = if (done) hours else null
+
+        store.setCheckin(planId, date, index, status, h)
         version += 1
+
+        // 排进待推送队列（同一项反复点只留最后一次）
+        store.queueCheckin(planId, date, index, status, h)
+        syncPending()
+
+        // 只有"今天"的打卡才让卷卷说话；补打卡不打扰
+        if (date != Store.today()) return
+        if (!loggedIn) return
+
+        viewModelScope.launch {
+            // 网络不通时返回 null，打卡本身不受影响
+            remote.reactToCheckin(planId, index, done)?.let { line ->
+                petLine = line
+                petPoke += 1
+            }
+        }
     }
 
+    /* ---------------- 云端同步 ---------------- */
+
+    private val syncer by lazy { Syncer(store, remote) }
+
+    var syncing by mutableStateOf(false)
+        private set
+
+    /** 最近一次同步的结果，给界面显示用 */
+    var lastSync by mutableStateOf<SyncReport?>(null)
+        private set
+
+    /** 待推送的打卡条数，界面上能看到"还有几条没同步" */
+    var pendingSyncCount by mutableStateOf(0)
+        private set
+
+    private var syncErrorsShown = 0
+
+    /**
+     * 完整同步：补推打卡 + 拉计划。
+     *
+     * App 打开、下拉刷新、切回前台时调用。
+     */
+    fun syncAll(silent: Boolean = false) {
+        if (syncing || !loggedIn) return
+        syncing = true
+
+        viewModelScope.launch {
+            try {
+                val report = withContext(Dispatchers.IO) { syncer.sync() }
+                lastSync = report
+                pendingSyncCount = store.pendingCount()
+
+                // 数据变了，让界面重新读
+                if (report.plansAdded > 0 || report.plansUpdated > 0 || report.plansRemoved > 0) {
+                    version += 1
+                    // 本地原来一份都没有（比如刚登录），要把当前选中的计划补上
+                    if (selectedId.isNullOrBlank()) {
+                        store.listPlans().firstOrNull()?.let {
+                            selectedId = it.id
+                            store.setSetting("current_plan", it.id)
+                        }
+                    }
+                }
+
+                if (!silent && !report.ok) {
+                    buddyToast = report.errors.first()
+                }
+            } catch (e: Exception) {
+                if (!silent) buddyToast = e.message ?: "同步失败"
+            } finally {
+                syncing = false
+            }
+        }
+    }
+
+    /** 只推打卡，不拉计划（打卡后立刻调用，让云端尽快拿到） */
+    private fun syncPending() {
+        if (!loggedIn) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { runCatching { syncer.pushOnly() } }
+            pendingSyncCount = store.pendingCount()
+        }
+    }
+
+    /* ---------------- 卷卷即时反应 ---------------- */
+
+    /** 卷卷刚说的话；null 表示没有要说的 */
+    var petLine by mutableStateOf<String?>(null)
+        private set
+
+    /** 每说一句 +1，用来触发动画 */
+    var petPoke by mutableStateOf(0)
+        private set
+
+    fun clearPetLine() {
+        petLine = null
+    }
+
+    /* ---------------- 卷卷主动开口 ---------------- */
+
+    /** 上次操作时间（毫秒）；任何触摸都会更新它 */
+    private var lastTouchAt: Long = System.currentTimeMillis()
+
+    /** App 是否在前台。切到后台期间不检查、不累积空闲时间 */
+    private var foreground: Boolean = true
+
+    fun onAppForeground() {
+        foreground = true
+        // 从后台回来，之前的空闲时间不算数——不然一进来就说"卡在哪了"
+        lastTouchAt = System.currentTimeMillis()
+        // 顺便清掉后台期间弹出来的话（用户没看见）
+        petLine = null
+    }
+
+    fun onAppBackground() {
+        foreground = false
+    }
+
+    /** 今天已经说过哪些话，存 SharedPreferences 按天重置 */
+    private fun saidToday(): PetNudge.Said {
+        val day = Store.today()
+        if (store.getSetting("nudge_day", "") != day) return PetNudge.Said()
+        return PetNudge.Said.decode(store.getSetting("nudge_said", ""))
+    }
+
+    private fun markSaid(id: String) {
+        val day = Store.today()
+        val fresh = if (store.getSetting("nudge_day", "") != day) PetNudge.Said() else saidToday()
+        store.setSetting("nudge_day", day)
+        store.setSetting("nudge_said", fresh.mark(id).encode())
+    }
+
+    fun touch() {
+        lastTouchAt = System.currentTimeMillis()
+    }
+
+    /**
+     * 检查要不要主动说一句。界面在每分钟左右调一次就行。
+     *
+     * 只在今天有任务时才开口；没有计划时别打扰。
+     */
+    fun checkNudge() {
+        // 在后台就不要说话了，用户看不见，回来还会觉得莫名其妙
+        if (!foreground) return
+
+        // 卷卷正在说别的就别抢
+        if (petLine != null) return
+
+        val plan = current ?: return
+        val (done, total) = store.todayCounts(plan)
+        if (total == 0) return
+
+        val idleMinutes = (System.currentTimeMillis() - lastTouchAt) / 60000
+
+        // 调试用：设置里 nudge_idle_minutes 可以临时把阈值调小，验证"会不会提醒"
+        val threshold = store.getSetting("nudge_idle_minutes", "").toLongOrNull()
+            ?: PetNudge.IDLE_MINUTES
+
+        val line = PetNudge.decide(
+            idleMinutes = idleMinutes,
+            now = java.time.LocalTime.now(),
+            total = total,
+            done = done,
+            said = saidToday(),
+            idleThreshold = threshold,
+        ) ?: return
+
+        petLine = line
+        petPoke += 1
+        markSaid(PetNudge.idOf(line))
+        touch() // 说过就重新计时，别连着说
+    }
+
+    /**
+     * 删除计划。
+     *
+     * 云端和本地都删。云端失败就提示，本地先不删——
+     * 否则会出现"手机上看不见了，网页上还在"的裂缝，下次同步又被拉回来。
+     */
     fun deletePlan(id: String) {
-        store.deletePlan(id)
-        refresh()
+        viewModelScope.launch {
+            try {
+                remote.deletePlans(listOf(id))
+                store.deletePlan(id)
+                if (selectedId == id) selectedId = null
+                refresh()
+            } catch (e: Exception) {
+                buddyToast = e.message ?: "删除失败，检查网络后重试"
+            }
+        }
     }
 
     fun logout() {
-        remote.logout()
+        viewModelScope.launch { runCatching { remote.logoutRemote() } }
         loggedIn = false
+        // 退出后清掉本地缓存，别让下一个登录的人看到上一个人的计划
+        store.clearAllPlans()
+        selectedId = null
+        refresh()
     }
 
     fun login(phone: String, password: String) {
@@ -82,6 +875,12 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             try {
                 remote.login(phone, password)
                 loggedIn = true
+                // 换账号后本地还是上一个账号的数据，先清空再拉新的
+                store.clearAllPlans()
+                selectedId = null
+                refresh()
+                // 登录后立刻从云端拉计划，用户在网页建的东西这里马上就看得见
+                syncAll(silent = true)
             } catch (e: Exception) {
                 error = e.message ?: "登录失败"
             } finally {
@@ -135,11 +934,16 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 val startDate = plan.optJSONObject("goal")?.optString("start_date") ?: Store.today()
                 val totalDays = plan.optJSONObject("goal")?.optInt("total_days", days) ?: days
 
+                // 服务端已经把这份计划存进云端了，本地这份只是缓存，
+                // 让界面立刻能看到。之后 syncAll 会以云端为准再对一次。
                 store.savePlan(id, title, startDate, totalDays, plan.toString())
                 store.setSetting("last_plan", id)
                 selectedId = id
                 refresh()
                 onDone(true)
+
+                // 后台对齐一次，确保本地和云端完全一致
+                syncAll(silent = true)
             } catch (e: Exception) {
                 error = e.message ?: "生成失败，请重试"
                 onDone(false)

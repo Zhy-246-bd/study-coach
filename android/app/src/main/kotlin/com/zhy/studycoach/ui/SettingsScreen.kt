@@ -1,4 +1,4 @@
-package com.zhy.studycoach.ui
+﻿package com.zhy.studycoach.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,7 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.zhy.studycoach.notify.Reminder
+import com.zhy.studycoach.notify.ReminderScheduler
 
 @Composable
 fun SettingsScreen(vm: AppVm) {
@@ -69,7 +69,7 @@ fun SettingsScreen(vm: AppVm) {
                     checked = vm.remindOn,
                     onCheckedChange = { on ->
                         vm.setRemind(on)
-                        if (on) Reminder.schedule(ctx) else Reminder.cancel(ctx)
+                        if (on) ReminderScheduler.schedule(ctx) else ReminderScheduler.cancel(ctx)
                     },
                 )
             }

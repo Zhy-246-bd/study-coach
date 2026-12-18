@@ -4,8 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -20,17 +23,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 
+/**
+ * 登录页。
+ *
+ * 注意两个坑（之前踩过）：
+ *  1. 键盘弹出来会盖住登录按钮，所以整页要能滚动，并加 imePadding 让内容顶上去
+ *  2. 键盘上的"完成"要能直接提交，不然用户找不到按钮
+ */
 @Composable
 fun LoginScreen(vm: AppVm) {
     var phone by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
 
+    val canSubmit = !vm.loading && phone.length == 11 && password.isNotBlank()
+
+    fun submit() {
+        if (canSubmit) vm.login(phone, password)
+    }
+
     Column(
-        Modifier.fillMaxSize().padding(28.dp),
+        Modifier
+            .fillMaxSize()
+            // 键盘弹出时把内容顶上去，保证登录按钮不被盖住
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(28.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -46,7 +68,10 @@ fun LoginScreen(vm: AppVm) {
             onValueChange = { phone = it.filter { c -> c.isDigit() }.take(11) },
             label = { Text("手机号") },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Phone,
+                imeAction = ImeAction.Next,
+            ),
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -56,11 +81,19 @@ fun LoginScreen(vm: AppVm) {
             label = { Text("密码") },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                // 键盘右下角直接是"完成"，按了等于点登录
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                onDone = { submit() },
+            ),
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
         )
 
         if (vm.error != null) {
-            Card {
+            Card(Modifier.padding(top = 12.dp)) {
                 Text(
                     vm.error!!,
                     color = MaterialTheme.colorScheme.error,
@@ -71,8 +104,8 @@ fun LoginScreen(vm: AppVm) {
         }
 
         Button(
-            onClick = { vm.login(phone, password) },
-            enabled = !vm.loading && phone.length == 11 && password.isNotBlank(),
+            onClick = { submit() },
+            enabled = canSubmit,
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
         ) {
             Text(if (vm.loading) "登录中…" else "登录")
