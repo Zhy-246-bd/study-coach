@@ -4,7 +4,8 @@ import { getCurrentUser } from '@/lib/auth';
 import { listBuddies, listIncoming } from '@/lib/buddies';
 import { conversationMeta } from '@/lib/buddy-inbox';
 import { getShowTask } from '@/lib/buddy-chat';
-import { ensureUserCode } from '@/lib/repo';
+import { ensureUserCode, getUserProfile } from '@/lib/repo';
+import Avatar from '@/app/components/avatar';
 import BuddyClient from './buddy-client';
 
 export const dynamic = 'force-dynamic';
@@ -13,11 +14,12 @@ export default async function BuddiesPage() {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
 
-  const [buddies, incoming, code, showTask] = await Promise.all([
+  const [buddies, incoming, code, showTask, me] = await Promise.all([
     listBuddies(user.id),
     listIncoming(user.id),
     ensureUserCode(user.id),
     getShowTask(user.id),
+    getUserProfile(user.id),
   ]);
 
   const meta = await conversationMeta(
@@ -39,7 +41,9 @@ export default async function BuddiesPage() {
       </header>
 
       <div className="card buddy-hero">
-        <img className="buddy-hero-owl" src="/pet-avatar.png" alt="" />
+        <Link href="/me/profile" className="buddy-hero-ava" title="换个头像">
+          <Avatar name={me?.nickname || code} src={me?.avatar || ''} size={52} />
+        </Link>
         <div className="buddy-hero-main">
           <p className="buddy-hero-title">
             我的号码 <span className="buddy-hero-code">{code}</span>

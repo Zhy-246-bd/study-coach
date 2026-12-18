@@ -2,10 +2,19 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { postJSON } from '@/lib/fetcher';
+import Avatar from '@/app/components/avatar';
 
 const QUICK = ['还差一项啦', '我先开始了', '今天一起加油', '歇会儿吧', '你进度好快'];
 
-export default function BuddyChat({ buddyId, meId, initial }) {
+export default function BuddyChat({
+  buddyId,
+  meId,
+  initial,
+  myAvatar = '',
+  buddyAvatar = '',
+  buddyName = '对方',
+  myName = '我',
+}) {
   const [messages, setMessages] = useState(initial || []);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -80,9 +89,9 @@ export default function BuddyChat({ buddyId, meId, initial }) {
           if (kind === 'poke' || kind === 'like') {
             return (
               <div className="nudge-line" key={m.id}>
-                {mine ? '你' : '对方'}
+                {mine ? '你' : buddyName}
                 {kind === 'poke' ? ' 拍了拍 ' : ' 给 '}
-                {mine ? '对方' : '你'}
+                {mine ? buddyName : '你'}
                 {kind === 'like' ? ' 点了个赞' : ''}
               </div>
             );
@@ -90,7 +99,11 @@ export default function BuddyChat({ buddyId, meId, initial }) {
 
           return (
             <div key={m.id} className={`msg ${mine ? 'me' : 'pet'}`}>
-              <span className={`avatar ${mine ? 'me' : 'buddy'}`} aria-hidden />
+              <Avatar
+                name={mine ? myName : buddyName}
+                src={mine ? myAvatar : buddyAvatar}
+                size={34}
+              />
               <div className={`bubble ${mine ? 'me' : 'pet'}`}>{m.text}</div>
             </div>
           );

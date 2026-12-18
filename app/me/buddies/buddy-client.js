@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { requestJSON } from '@/lib/fetcher';
+import Avatar from '@/app/components/avatar';
 
 function timeAgo(iso) {
   if (!iso) return '';
@@ -134,7 +135,7 @@ export default function BuddyClient({ initial: init, myCode, showTask: initShowT
           <p className="setting-label">有人想加你</p>
           {data.incoming.map((b) => (
             <div className="chat-row" key={b.id}>
-              <span className="chat-ava">{initial(b.name)}</span>
+              <Avatar name={b.name} size={38} />
               <div className="chat-main">
                 <p className="chat-name">{b.name}</p>
                 <p className="chat-preview">想和你互相监督着学</p>
@@ -213,8 +214,8 @@ export default function BuddyClient({ initial: init, myCode, showTask: initShowT
               return (
                 <div className="buddy-card" key={b.id}>
                   <div className="buddy-top">
-                    <span className="buddy-ava">
-                      {initial(b.name)}
+                    <span className="buddy-ava-wrap">
+                      <Avatar name={b.name} src={b.avatar} size={40} />
                       {b.unread > 0 && (
                         <span className="chat-badge">{b.unread > 99 ? '99+' : b.unread}</span>
                       )}
@@ -230,17 +231,23 @@ export default function BuddyClient({ initial: init, myCode, showTask: initShowT
                         )}
                       </div>
 
-                      <p className="buddy-line">
-                        今天 <b>{b.done}</b>/{b.total || 0} 项
-                        {b.hours > 0 && ` · 约 ${b.hours} 小时`}
-                      </p>
-
-                      <WeekStrip week={b.week} />
+                      {/* 有进度才展开；一项都没做时收成一行，不占地方 */}
+                      {b.done > 0 ? (
+                        <>
+                          <p className="buddy-line">
+                            今天 <b>{b.done}</b>/{b.total || 0} 项
+                            {b.hours > 0 && ` · 约 ${b.hours} 小时`}
+                          </p>
+                          <WeekStrip week={b.week} />
+                        </>
+                      ) : (
+                        <p className="buddy-line quiet">
+                          {b.total > 0 ? `今天还没开始 · 共 ${b.total} 项` : '今天没有安排'}
+                        </p>
+                      )}
 
                       {/* 只有对方开了隐私开关才会有值 */}
-                      {b.lastTask && (
-                        <p className="buddy-recent">刚完成：{b.lastTask}</p>
-                      )}
+                      {b.lastTask && <p className="buddy-recent">刚完成：{b.lastTask}</p>}
 
                       {b.lastAt && (
                         <p className="buddy-when">最近一次打卡 {timeAgo(b.lastAt)}</p>
