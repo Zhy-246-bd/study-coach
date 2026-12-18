@@ -39,6 +39,7 @@ export async function GET(request, ctx) {
       index: c.task_index,
       status: c.status,
       hours: c.actual_hours,
+      realHours: c.real_hours ?? null,
       updatedAt: c.updated_at,
     }));
 

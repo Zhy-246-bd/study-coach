@@ -6,6 +6,15 @@ export const dynamic = 'force-dynamic';
 
 const VALID = new Set(['done', 'skipped', 'pushed']);
 
+/** 真实用时：0.1–12 小时；传 null 表示清空；不传表示不改 */
+function parseRealHours(v) {
+  if (v === undefined) return undefined;
+  if (v === null || v === '') return null;
+  const n = Number(v);
+  if (!Number.isFinite(n)) return undefined;
+  return Math.min(12, Math.max(0.1, Math.round(n * 10) / 10));
+}
+
 export async function POST(request, { params }) {
   const user = await getCurrentUser();
   if (!user) return Response.json({ error: '请先登录' }, { status: 401 });
@@ -19,6 +28,7 @@ export async function POST(request, { params }) {
 
     const body = await request.json();
     const { date, taskIndex, status, actualHours } = body;
+    const realHours = parseRealHours(body.realHours);
 
     if (typeof date !== 'string' || !Number.isInteger(taskIndex)) {
       throw new Error('date 和 taskIndex 必填');
@@ -32,7 +42,7 @@ export async function POST(request, { params }) {
       throw new Error(`status 只能是 done / skipped / pushed / none，收到 ${status}`);
     }
 
-    const checkins = await upsertCheckin(id, { date, taskIndex, status, actualHours });
+    const checkins = await upsertCheckin(id, { date, taskIndex, status, actualHours, realHours });
     return Response.json({ checkins });
   } catch (err) {
     return Response.json({ error: err?.message || '打卡失败' }, { status: 400 });
