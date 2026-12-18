@@ -20,3 +20,14 @@ android/build
 android/app/build
 android/local.properties
 android/.kotlin
+# Generated / temporary files
+tools/__pycache__/
+*.pyc
+# Large files not referenced by code (models & recording can be rebuilt via tools/)
+public/rec.mp4
+public/models/owl2.glb
+public/models/owl-winged.glb
+# Local-only launcher for Windows
+start-dev.ps1
+# Temporary screenshots used for docs
+docs/*.png

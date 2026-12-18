@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -6,6 +6,9 @@ import { useEffect, useRef, useState } from 'react';
 import PetScene from '@/app/pet/pet-scene';
 import PetChatSheet from './pet-chat-sheet';
 
+// 手机上 92，桌面上大一些
+const getSize = () =>
+  typeof window !== 'undefined' && window.innerWidth >= 900 ? 148 : 100;
 const SIZE = 92;
 const PAD = 8;
 
@@ -24,6 +27,12 @@ export default function PetWidget() {
   const [data, setData] = useState(null);
   const [pos, setPos] = useState(null);
   const [bubble, setBubble] = useState(false);
+  const [size, setSize] = useState(92);
+  const sizeRef = useRef(92);
+  useEffect(() => {
+    sizeRef.current = size;
+  }, [size]);
+  const [hovered, setHovered] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('chat') === '1');
   const [reply, setReply] = useState('');
   const [poke, setPoke] = useState(0);
@@ -34,6 +43,8 @@ export default function PetWidget() {
   const movedRef = useRef(0);
   const lastRef = useRef({ x: 0, y: 0, t: 0 });
   const motionRef = useRef({ v: 0 });
+  // 气泡自动收起用的定时器，避免"说什么都同时存在"导致提前消失
+  const bubbleTimer = useRef(null);
 
   const hidden = path === '/login';
 
@@ -57,6 +68,7 @@ export default function PetWidget() {
 
     return () => {
       alive = false;
+      if (bubbleTimer.current) clearTimeout(bubbleTimer.current);
     };
   }, []);
 
@@ -68,15 +80,128 @@ export default function PetWidget() {
         .then((d) => {
           if (!d?.ok) return;
           setData(d);
-          setReply('');
-          setPoke((n) => n + 1);
-          setBubble(true);
-          setTimeout(() => setBubble(false), 6000);
         })
         .catch(() => {});
     };
     window.addEventListener('pet:refresh', onRefresh);
     return () => window.removeEventListener('pet:refresh', onRefresh);
+  }, []);
+
+  // 刚打完卡：直接用服务端给的那句话，不再等 /api/pet
+  useEffect(() => {
+    const onReact = (e) => {
+      const line = e?.detail?.line;
+      if (!line) return;
+      setReply(line);
+      setPoke((n) => n + 1);
+      setBubble(true);
+      // 说的时候长一点，让人看得完
+      const ms = Math.max(6000, line.length * 320);
+      if (bubbleTimer.current) clearTimeout(bubbleTimer.current);
+      bubbleTimer.current = setTimeout(() => setBubble(false), ms);
+    };
+    window.addEventListener('pet:react', onReact);
+    return () => window.removeEventListener('pet:react', onReact);
+  }, []);
+
+  // 页面开着的时候，卷卷自己找话说
+  // 用 ref 存最近一次活动时间，避免因为 state 变化重建定时器把计时重置掉
+  const lastActiveRef = useRef(Date.now());
+  const dataRef = useRef(null);
+  const bubbleRef = useRef(false);
+  useEffect(() => {
+    dataRef.current = data;
+  }, [data]);
+  useEffect(() => {
+    bubbleRef.current = bubble;
+  }, [bubble]);
+
+  useEffect(() => {
+    if (hidden) return undefined;
+
+    // 调试用：URL 带 ?petIdle=1 时把阈值缩短，方便验证主动开口真的会触发
+    let idleThresholdMin = 45;
+    let intervalMs = 60 * 1000;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('petIdle') === '1') {
+        idleThresholdMin = Number(params.get('idleMin') || 1);
+        intervalMs = 2000;
+        lastActiveRef.current = Date.now() - idleThresholdMin * 60000;
+      }
+    } catch {
+      /* 忽略 */
+    }
+
+    const bump = () => {
+      lastActiveRef.current = Date.now();
+    };
+    ['mousemove', 'keydown', 'pointerdown', 'scroll'].forEach((ev) =>
+      window.addEventListener(ev, bump, { passive: true }),
+    );
+
+    // 每分钟查一次：够密，人能感觉到"它注意到了"，又不至于刷屏
+    const tick = setInterval(() => {
+      if (bubbleRef.current || sheetOpen) return;
+
+      const idleMin = (Date.now() - lastActiveRef.current) / 60000;
+      const hour = new Date().getHours();
+      const d = dataRef.current;
+
+      let say = '';
+      // 同一天同一种话只说一次，不然会烦
+      const key0 = `pet-said-${new Date().toISOString().slice(0, 10)}`;
+      const said = (() => {
+        try {
+          return JSON.parse(localStorage.getItem(key0) || '[]');
+        } catch {
+          return [];
+        }
+      })();
+      const once = (id) => !said.includes(id);
+      const mark = (id) => {
+        said.push(id);
+        try {
+          localStorage.setItem(key0, JSON.stringify(said));
+        } catch {
+          /* 忽略 */
+        }
+      };
+
+      if (idleMin >= idleThresholdMin && once('idle')) {
+        say = '快一小时没动静了，卡在哪了？';
+        mark('idle');
+      } else if (hour >= 20 && d?.total > 0 && d?.done === 0 && once('evening')) {
+        say = '今天还没开始，还来得及。';
+        mark('evening');
+      } else if (hour >= 22 && d?.total > 0 && d?.done > 0 && once('late')) {
+        say = '这个点了，做完的就算数，剩下的明天也行。';
+        mark('late');
+      }
+
+      if (say) {
+        setReply(say);
+        setBubble(true);
+        lastActiveRef.current = Date.now();
+        if (bubbleTimer.current) clearTimeout(bubbleTimer.current);
+        bubbleTimer.current = setTimeout(() => setBubble(false), 8000);
+      }
+    }, intervalMs);
+
+    return () => {
+      clearInterval(tick);
+      ['mousemove', 'keydown', 'pointerdown', 'scroll'].forEach((ev) =>
+        window.removeEventListener(ev, bump),
+      );
+    };
+  }, [hidden, sheetOpen]);
+
+  // 桌面端把卷卷放大
+  useEffect(() => {
+    const sync = () => setSize(getSize());
+    sync();
+    window.addEventListener('resize', sync);
+    return () => window.removeEventListener('resize', sync);
   }, []);
   useEffect(() => {
     if (!pos) return;
@@ -84,14 +209,20 @@ export default function PetWidget() {
       setPos((p) => {
         if (!p) return p;
         return {
-          x: Math.min(Math.max(PAD, p.x), window.innerWidth - SIZE - PAD),
-          y: Math.min(Math.max(PAD, p.y), window.innerHeight - SIZE - PAD),
+          x: Math.min(Math.max(PAD, p.x), window.innerWidth - sizeRef.current - PAD),
+          y: Math.min(Math.max(PAD, p.y), window.innerHeight - sizeRef.current - PAD),
         };
       });
     };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, [pos]);
+
+  function onPointerEnter(e) {
+    if (dragging) return;
+    setHovered(true);
+    setPoke((n) => n + 1); // 复用"跳一下"的动画
+  }
 
   function onPointerDown(e) {
     const box = boxRef.current;
@@ -116,8 +247,8 @@ export default function PetWidget() {
     movedRef.current += Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0);
     setDragging(true);
     setPos({
-      x: Math.min(Math.max(PAD, e.clientX - d.dx), window.innerWidth - SIZE - PAD),
-      y: Math.min(Math.max(PAD, e.clientY - d.dy), window.innerHeight - SIZE - PAD),
+      x: Math.min(Math.max(PAD, e.clientX - d.dx), window.innerWidth - sizeRef.current - PAD),
+      y: Math.min(Math.max(PAD, e.clientY - d.dy), window.innerHeight - sizeRef.current - PAD),
     });
   }
 
@@ -150,8 +281,12 @@ export default function PetWidget() {
     <>
     <div
       ref={boxRef}
-      className={`pet-widget ${pos ? 'moved' : ''} ${dragging ? 'dragging' : ''}`}
-      style={style}
+      className={`pet-widget ${pos ? 'moved' : ''} ${dragging ? 'dragging' : ''} ${
+        hovered ? 'hovering' : ''
+      }`}
+      style={{ ...style, width: size, height: size }}
+      onPointerEnter={onPointerEnter}
+      onPointerLeave={() => setHovered(false)}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
