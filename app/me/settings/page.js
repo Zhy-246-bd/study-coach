@@ -33,12 +33,12 @@ export default async function SettingsPage() {
 
       <div className="card" style={{ marginTop: 12 }}>
         <BudgetSetting initial={budget} />
-      </div>`r`n`r`n      <div className="card" style={{ marginTop: 12 }}>
+      </div>
+
+      <div className="card" style={{ marginTop: 12 }}>
         <p className="setting-label">隐私</p>
         <PrivacyToggle initial={showTask} />
       </div>
-
-
     </div>
   );
 }

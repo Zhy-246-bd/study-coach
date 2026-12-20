@@ -183,9 +183,31 @@ export default function TodayBoard({
     }
   }
 
-  const target = stats?.targetMinutes || 60;
+  // 目标时长来自真实计划（今天所有任务的预计时长之和），
+  // 不再回退成 60 分钟。计划为空时 target=0，就不显示这一块。
+  const target = Number(stats?.targetMinutes) || 0;
+  const actual = Number(stats?.actualMinutes ?? minutes) || 0;
   const pct = total ? Math.round((doneCount / total) * 100) : 0;
-  const timePct = Math.min(100, Math.round((minutes / target) * 100));
+
+  // 实际投入 vs 计划：只做一句文字说明，不做第二条进度条——
+  // 时长会超出计划（做得比预计久），进度条满了但任务没做完会让人困惑
+  const overPlan = target > 0 && actual > target * 1.05;
+
+  const overBudget = Boolean(stats?.overBudget);
+  const budgetMinutes = Number(stats?.budgetMinutes) || 0;
+  const planCount = Number(stats?.planCount) || 0;
+
+  // 还没完成的第一项，作为「开始下一项」的目标
+  const nextTask = (() => {
+    for (const g of groups) {
+      for (const t of g.tasks || []) {
+        if (t.status !== 'done') {
+          return { planId: g.planId, planTitle: g.planTitle, ...t };
+        }
+      }
+    }
+    return null;
+  })();
 
   return (
     <div className="card today">
@@ -215,17 +237,27 @@ export default function TodayBoard({
         </div>
       )}
 
-      {/* 投入时长 + 对比 */}
-      {total > 0 && stats && (
+      {/* 今日计划时长 / 实际投入 */}
+      {total > 0 && stats && target > 0 && (
         <div className="effort-block">
           <div className="effort-line">
             <span className="effort-label">今天投入</span>
-            <span className="effort-value">{minutesText(minutes)}</span>
-            <span className="effort-target">目标约 {Math.round(target / 60)} 小时</span>
+            <span className="effort-value">{minutesText(actual)}</span>
+            <span className="effort-target">
+              计划 {minutesText(target)}
+            </span>
           </div>
-          <div className="effort-bar">
-            <span style={{ width: `${timePct}%` }} />
-          </div>
+
+          {/* 任务实耗和自由自习分开说，避免用户以为重复算 */}
+          {(stats.freeMinutes > 0 || stats.taskMinutes > 0) && (
+            <p className="effort-split">
+              {stats.taskMinutes > 0 && <>任务 {minutesText(stats.taskMinutes)}</>}
+              {stats.taskMinutes > 0 && stats.freeMinutes > 0 && ' · '}
+              {stats.freeMinutes > 0 && <>自习 {minutesText(stats.freeMinutes)}</>}
+              {overPlan && <> · 比计划多花了一些</>}
+            </p>
+          )}
+
           {(stats.compare || stats.weekCompare) && (
             <p className="effort-compare">
               {stats.compare}
@@ -234,6 +266,32 @@ export default function TodayBoard({
             </p>
           )}
         </div>
+      )}
+
+      {/* 多计划合计超过每日总预算时明确提示 */}
+      {overBudget && (
+        <div className="budget-warn">
+          <p>
+            今天 {planCount > 1 ? `${planCount} 个计划加起来` : '计划'}要
+            {minutesText(target)}，超过你设的每天 {minutesText(budgetMinutes)}。
+          </p>
+          <Link href="/me/settings" className="budget-warn-link">调整每天能学的时间</Link>
+        </div>
+      )}
+
+      {/* 开始下一项：直接进专注页，并带上具体任务 */}
+      {nextTask && (
+        <Link
+          className="start-next"
+          href={`/focus?planId=${encodeURIComponent(nextTask.planId)}&index=${nextTask.index}`}
+        >
+          <span className="sn-play" aria-hidden>▶</span>
+          <span className="sn-body">
+            <span className="sn-label">开始下一项</span>
+            <span className="sn-title">{nextTask.content}</span>
+          </span>
+          <span className="sn-time">{minutesText(Math.round((Number(nextTask.estimatedHours) || 0) * 60))}</span>
+        </Link>
       )}
 
       {total === 0 ? (

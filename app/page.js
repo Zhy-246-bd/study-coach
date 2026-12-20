@@ -4,6 +4,8 @@ import { listPlans, listPlansInRange, getCheckinsInRange } from '@/lib/repo';
 import { todayISO, formatDayLabel, buildToday } from '@/lib/today';
 import { monthRange, buildMonthGrid } from '@/lib/calendar';
 import { getProgress, countStreak, compareText, weekCompareText } from '@/lib/progress';
+import { todayOverview } from '@/lib/study-time';
+import { getDailyBudget } from '@/lib/budget';
 import { parseDate, fmtDate, addDays } from '@/lib/dates';
 import MonthCalendar from './components/month-calendar';
 import TodayBoard from './today-board';
@@ -73,6 +75,39 @@ export default async function Home({ searchParams }) {
       streak,
       compare: compareText(progress),
       weekCompare: weekCompareText(progress),
+    };
+
+    // ---- 今日目标与预算：全部按真实计划算，不再写死 1 小时 ----
+    //
+    // targetMinutes = 今天所有计划里"要做的任务"的预计时长之和。
+    // 以前 stats 里没有这个字段，前端就回退成 60 分钟——
+    // 于是无论计划多大，界面都显示"目标约 1 小时"。
+    //
+    // 注意字段名：buildToday 用的是驼峰 estimatedHours，
+    // 不是数据库里的 estimated_hours。
+    const plannedTasks = view.groups.flatMap((g) => g.tasks || []);
+    const targetMinutes = Math.round(
+      plannedTasks.reduce((s, t) => s + (Number(t.estimatedHours) || 0) * 60, 0),
+    );
+
+    // 今日多计划合计时长，与用户设定的每日总预算比较
+    const budgetHours = await getDailyBudget(user.id).catch(() => 3);
+    const overview = await todayOverview(user.id, today).catch(() => null);
+
+    const planCount = new Set(view.groups.map((g) => g.planId ?? g.title)).size;
+
+    stats = {
+      ...stats,
+      targetMinutes,
+      planCount,
+      // 已经实际投入的时间（按统一口径：已完成任务的真实用时 + 自由自习）
+      actualMinutes: overview?.minutes ?? stats.minutes,
+      taskMinutes: overview?.taskMinutes ?? 0,
+      freeMinutes: overview?.freeMinutes ?? 0,
+      budgetMinutes: Math.round(budgetHours * 60),
+      plannedMinutes: targetMinutes,
+      // 今天的任务预计合计是否已经超过用户设定的每日总预算
+      overBudget: targetMinutes > budgetHours * 60 + 1,
     };
   }
 
