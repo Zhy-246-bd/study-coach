@@ -8,7 +8,7 @@ import { buildCalendar, schedulePoints, MAX_TASKS_PER_DAY, MIN_TASK_HOURS, REVIE
 import { expandPlan } from '../lib/expand.js';
 import { checkPlanInvariants, validateGoal } from '../lib/schema.js';
 import { validateAiPoints, validateRefinement, applyRefinement } from '../lib/ai-points.js';
-import { applyScaleLoad, taskIdOf } from '../lib/apply.js';
+import { applyScaleLoad, taskIdOf, stampLegacyIds } from '../lib/apply.js';
 import { remainingPerDay, previewNewPlan, findConflicts } from '../lib/budget.js';
 import { DRAFT_LIMITS, cleanDraft } from '../lib/plan-draft.js';
 
@@ -1220,6 +1220,142 @@ test('冻结日未打卡任务下次重排不会多出一份', () => {
 
   const r3 = applyScaleLoad(r2, '2026-12-21', 0.5, { statusOf, editedHours: new Map() });
   assertMultisetEqual(before, afterIds(r3), '第三次');
+});
+
+/* ================= R7. 旧任务（无 id、同内容多天重复） ================= */
+
+section('R7. 旧数据兼容：同内容多天实例必须各自独立');
+
+/** 3 天，每天「复习词汇」+「听力练习」，都没有 id（旧周期模板） */
+function mkLegacyRepeat() {
+  const days = [];
+  for (let i = 0; i < 3; i += 1) {
+    days.push({
+      date: '2026-12-' + (21 + i),
+      disabled: false,
+      available_hours: 1,
+      capacity_hours: 0.9,
+      used_hours: 0.6,
+      tasks: [
+        { content: '复习词汇', estimated_hours: 0.3, kind: 'review' },
+        { content: '听力练习', estimated_hours: 0.3, kind: 'practice' },
+      ],
+    });
+  }
+  return {
+    goal: {
+      title: 't', goal_type: 'exam', total_days: 3, start_date: '2026-12-21',
+      workday_hours: 1, weekend_hours: 1, disabled_weekdays: [], disabled_dates: [],
+      weak_points: [], ability: 3,
+    },
+    points: undefined,
+    load_factor: 1,
+    days,
+    stats: {},
+  };
+}
+
+/** 旧任务的期望实例 id：legacy:日期#索引 */
+function legacyIds(plan) {
+  const out = [];
+  for (const d of plan.days) d.tasks.forEach((_, i) => out.push('legacy:' + d.date + '#' + i));
+  return out;
+}
+
+function afterIdsOf(after) {
+  const list = [];
+  for (const d of after.days) for (const t of d.tasks) list.push(taskIdOf(t));
+  for (const t of after.pending_leftover || []) list.push(taskIdOf(t));
+  return list;
+}
+
+test('旧任务：6 个同内容实例得到 6 个不同 id', () => {
+  const plan = mkLegacyRepeat();
+  stampLegacyIds(plan);
+  const ids = plan.days.flatMap((d) => d.tasks.map((t) => taskIdOf(t)));
+  assert.equal(ids.length, 6, '应有 6 个实例');
+  assert.equal(new Set(ids).size, 6, '6 个实例应得到 6 个不同 id');
+});
+
+test('旧任务：重排后 6 个实例全在（不再被内容去重吞掉）', () => {
+  const plan = mkLegacyRepeat();
+  const before = legacyIds(plan);
+  const after = applyScaleLoad(plan, '2026-12-21', 0.6, {
+    statusOf: new Map(),
+    editedHours: new Map(),
+  });
+
+  const afterList = afterIdsOf(after);
+  assert.equal(afterList.length, 6, '重排后总数应为 6，实际 ' + afterList.length);
+
+  const mb = multiset(before);
+  const ma = multiset(afterList);
+  for (const [id, n] of mb) {
+    assert.equal(ma.get(id) || 0, n, id + ' 出现 ' + (ma.get(id) || 0) + ' 次，应为 ' + n);
+  }
+});
+
+test('旧任务：多负荷下都完整守恒', () => {
+  for (const f of [0.2, 0.5, 0.6, 1]) {
+    const plan = mkLegacyRepeat();
+    const before = legacyIds(plan);
+    const after = applyScaleLoad(plan, '2026-12-21', f, {
+      statusOf: new Map(),
+      editedHours: new Map(),
+    });
+    assert.equal(afterIdsOf(after).length, 6, '负荷 ' + f + ' 下丢了任务');
+  }
+});
+
+test('旧任务：有打卡时也完整守恒', () => {
+  const plan = mkLegacyRepeat();
+  const statusOf = new Map([['2026-12-21#0', 'done']]);
+  const after = applyScaleLoad(plan, '2026-12-21', 0.6, { statusOf, editedHours: new Map() });
+
+  assert.equal(afterIdsOf(after).length, 6, '有打卡时丢了任务');
+
+  // 冻结日原样
+  const day = after.days.find((d) => d.date === '2026-12-21');
+  assert.equal(day.frozen, true);
+  assert.deepEqual(day.tasks.map((t) => t.content), ['复习词汇', '听力练习']);
+});
+
+test('旧任务：连续多次重排仍守恒', () => {
+  const plan = mkLegacyRepeat();
+  const before = legacyIds(plan);
+  let p = plan;
+  for (const f of [0.6, 0.8, 0.5]) {
+    p = applyScaleLoad(p, '2026-12-21', f, { statusOf: new Map(), editedHours: new Map() });
+  }
+  const afterList = afterIdsOf(p);
+  assert.equal(afterList.length, 6, '连续重排后丢了任务');
+  const ma = multiset(afterList);
+  for (const [id, n] of multiset(before)) {
+    assert.equal(ma.get(id) || 0, n, id + ' 次数不对');
+  }
+});
+
+test('旧任务：一旦带上 id，之后沿用同一 id', () => {
+  const plan = mkLegacyRepeat();
+  stampLegacyIds(plan);
+  const first = plan.days.flatMap((d) => d.tasks.map((t) => taskIdOf(t))).sort();
+
+  // 再补一次不应改变
+  stampLegacyIds(plan);
+  const second = plan.days.flatMap((d) => d.tasks.map((t) => taskIdOf(t))).sort();
+  assert.deepEqual(first, second, '重复补 id 不应改变结果');
+});
+
+test('旧任务：已有新 id 的任务不被改动', () => {
+  const plan = mkLegacyRepeat();
+  plan.days[0].tasks[0].id = 'p1#learn'; // 已经是新结构
+  stampLegacyIds(plan);
+
+  assert.equal(plan.days[0].tasks[0].id, 'p1#learn', '已有的 id 被覆盖了');
+  assert.equal(taskIdOf(plan.days[0].tasks[0]), 'p1#learn');
+
+  // 其余旧任务补上了 instance_id
+  assert.ok(plan.days[0].tasks[1].instance_id, '未补上 instance_id');
 });
 
 /* ---------------- 汇总 ---------------- */
