@@ -49,6 +49,8 @@ export default function PlanForm() {
   const [canRetry, setCanRetry] = useState(false);
   /** 冲突确认面板的数据：有值说明正在等用户决定 */
   const [pending, setPending] = useState(null);
+  /** 正在提交确认，防重复点击 */
+  const [confirming, setConfirming] = useState(false);
   const [smart, setSmart] = useState('');
   const [parsing, setParsing] = useState(false);
   const [parsed, setParsed] = useState(null);
@@ -217,32 +219,35 @@ export default function PlanForm() {
     };
 
     try {
-      // 第一次调用是"预览"：只算冲突，不落库。
-      // 用户看到冲突后可以选择"仍然创建"或"按余量压缩"，再真正保存。
+      // 一次生成：服务端跑一次 AI，把结果存成草稿并返回 draftId。
+      // 之后无论用户怎么选，都复用这份草稿，不再调 AI。
       const preview = await postJSON('/api/plan', { ...payload, preview: true });
 
+      if (!preview.draftId) {
+        throw new Error('服务端没有返回草稿，请重试');
+      }
+
       const conflict = preview.conflict;
-      if (conflict && !conflict.ok && !opts.confirmed) {
-        // 有冲突、用户还没确认 → 停下来让用户选，不保存
-        setPending((prev) => ({
-          payload,
-          conflict,
-          plan: preview.plan,
-          budget: preview.budget,
-        }));
-        setLoading(false);
+
+      // 没有冲突 → 直接用草稿确认落库（同一份计划）
+      if (!conflict || conflict.ok) {
+        const saved = await postJSON('/api/plan/confirm', {
+          draftId: preview.draftId,
+          choice: 'as-is',
+        });
+        router.push(`/plan/${saved.id}`);
         return;
       }
 
-      // 没有冲突，或用户已经确认 → 真正保存
-      const data = await postJSON('/api/plan', {
-        ...payload,
-        ...(opts.acceptConflicts === false ? { acceptConflicts: false } : {}),
-        ...(opts.acceptConflicts === true ? { acceptConflicts: true } : {}),
+      // 有冲突 → 停下来让用户选，此时不落库
+      setPending({
+        payload,
+        conflict,
+        plan: preview.plan,
+        budget: preview.budget,
+        draftId: preview.draftId,
       });
-
-      setPending(null);
-      router.push(`/plan/${data.id}`);
+      setLoading(false);
     } catch (err) {
       setError(err.message);
       setCanRetry(true);
@@ -250,21 +255,31 @@ export default function PlanForm() {
     }
   }
 
-  /** 用户选择"仍然创建（接受超额）" */
-  async function confirmDespiteConflict() {
-    if (!pending) return;
-    await runGenerate({ confirmed: true, acceptConflicts: true });
+  /** 用草稿确认并落库；choice: 'as-is' | 'fit' */
+  async function confirmDraft(choice) {
+    if (!pending || confirming) return;
+    setConfirming(true);
+    setError('');
+
+    try {
+      const saved = await postJSON('/api/plan/confirm', {
+        draftId: pending.draftId,
+        choice,
+      });
+      setPending(null);
+      router.push(`/plan/${saved.id}`);
+    } catch (err) {
+      // 草稿过期/已用过/预算变了，都要让用户知道
+      setError(err.message);
+      setCanRetry(false);
+      setConfirming(false);
+    }
   }
 
-  /** 用户选择"按每天余量压缩后再建" */
-  async function confirmFitToBudget() {
-    if (!pending) return;
-    await runGenerate({ confirmed: true, acceptConflicts: false });
-  }
-
-  /** 取消：什么都不保存 */
+  /** 取消：草稿不消费，也不落库 */
   function cancelPending() {
     setPending(null);
+    setConfirming(false);
     setLoading(false);
     setError('');
   }
@@ -640,13 +655,13 @@ export default function PlanForm() {
               )}
             </ul>
             <div className="conflict-actions">
-              <button type="button" className="fit" onClick={confirmFitToBudget} disabled={loading}>
+              <button type="button" className="fit" onClick={() => confirmDraft('fit')} disabled={confirming}>
                 按每天的余量排
               </button>
-              <button type="button" className="go" onClick={confirmDespiteConflict} disabled={loading}>
+              <button type="button" className="go" onClick={() => confirmDraft('as-is')} disabled={confirming}>
                 知道了，照样建
               </button>
-              <button type="button" className="cancel" onClick={cancelPending} disabled={loading}>
+              <button type="button" className="cancel" onClick={cancelPending} disabled={confirming}>
                 取消
               </button>
             </div>

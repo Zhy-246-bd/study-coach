@@ -6,6 +6,7 @@ import {
   summarizeDurationHistory,
 } from '@/lib/duration-history';
 import { getDailyBudget, previewNewPlan } from '@/lib/budget';
+import { saveDraft } from '@/lib/draft-store';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -47,13 +48,24 @@ export async function POST(request) {
       console.warn('[plan] 冲突预览失败:', err.message);
     }
 
-    /* ---------- 预览模式：不落库 ---------- */
-    // 用户要先看到"这份计划和已有计划撞不撞车"再决定，
-    // 所以 conflict 不为空时必须二次确认才保存。
+    /* ---------- 预览模式：生成一次，存成草稿，不落库 ---------- */
+    // 用户要先看到"这份计划和已有计划撞不撞车"再决定。
+    // 关键：AI 只在这里跑一次，结果存进服务端草稿，
+    // 确认时按 draftId 取回同一份，不再调 AI。
     const previewOnly = body.preview === true;
     if (previewOnly) {
+      const { draftId, expiresAt } = saveDraft(user.id, {
+        plan,
+        conflict,
+        budget,
+        goal: plan.goal,
+        history,
+      });
+
       return Response.json({
         preview: true,
+        draftId,
+        expiresAt,
         plan,
         conflict,
         budget,
@@ -63,7 +75,8 @@ export async function POST(request) {
       });
     }
 
-    // 用户明确说"按每天的余量压缩"：重新按每一天的剩余容量排
+    // 旧接口兼容：直接创建（无冲突时正常）
+    // 用户明确说"按每天的余量压缩"
     if (body.acceptConflicts === false && conflict && !conflict.ok) {
       const { expandPlan } = await import('@/lib/expand');
       const { remainingPerDay } = await import('@/lib/budget');
@@ -71,21 +84,16 @@ export async function POST(request) {
       const existing = await listPlansInRange(user.id, '2000-01-01', '2099-12-31');
       const rooms = remainingPerDay(existing, plan, budget);
 
-      // 用每一天的真实余量重建：先把每天可用时间改成余量
-      const adjustedGoal = { ...plan.goal };
       const rebuilt = expandPlan({
-        goal: adjustedGoal,
+        goal: plan.goal,
         points: plan.points,
         perDayCap: rooms,
       });
 
       plan = { ...plan, days: rebuilt.days, stats: rebuilt.stats, conflict_adjusted: true };
 
-      // 重新检查一次，把仍然放不下的列出来
       conflict = previewNewPlan(existing, plan, budget);
-      if (!conflict.ok) {
-        conflict.unresolved = true;
-      }
+      if (!conflict.ok) conflict.unresolved = true;
     }
 
     const id = await savePlan(user.id, body, plan);
@@ -95,7 +103,6 @@ export async function POST(request) {
       plan,
       conflict,
       budget,
-      // 告诉前端这次有没有用上他的真实节奏，界面上可以说明
       tuned_by_history: history ? { samples: history.samples, ratio: history.overallRatio } : null,
     });
   } catch (err) {

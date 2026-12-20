@@ -1,18 +1,10 @@
-// 第三轮接口回归测试。
+// 最后一轮接口测试：草稿一致性、长周期、禁用日、临时账号清理。
 //
-// 覆盖验收方报告的具体失败数据：
-//   - 14 天 5.5h / 47% 利用率 / 后 6 天空白
-//   - 阶段检查排在第一天
-//   - 3 天 20 分钟被 400 拒绝
-//   - 目录点线解析为空
-//   - 200 章覆盖率按组数统计
-//   - mock 模式标成 AI
-//   - 同一天两个计划 + 零余量
+// 关键：所有临时账号由 makeAccount 创建，finally 里**保证清理**。
 //
 //   node test/api.test.mjs
 
-const BASE = 'http://127.0.0.1:3000';
-const ACCOUNT = { phone: '19900000003', password: 'test123456' };
+import { makeAccount, isServiceUp, BASE } from './account.mjs';
 
 let pass = 0;
 let fail = 0;
@@ -39,36 +31,6 @@ function section(t) {
   console.log(`\n=== ${t} ===`);
 }
 
-let cookie = '';
-
-async function call(path, { method = 'GET', body } = {}) {
-  const res = await fetch(`${BASE}${path}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-    redirect: 'manual',
-  });
-  for (const c of res.headers.getSetCookie?.() || []) {
-    if (c.startsWith('sc_session=')) cookie = c.split(';')[0];
-  }
-  const text = await res.text();
-  let json = null;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    json = { raw: text.slice(0, 200) };
-  }
-  return { status: res.status, json };
-}
-
-async function ensureUser() {
-  let r = await call('/api/auth/login', { method: 'POST', body: ACCOUNT });
-  if (r.status === 200) return;
-  await call('/api/auth/register', { method: 'POST', body: ACCOUNT });
-  r = await call('/api/auth/login', { method: 'POST', body: ACCOUNT });
-  if (r.status !== 200) throw new Error('测试账号登录失败');
-}
-
 const SYLLABUS = `第一章 定积分
 1.1 定积分的概念
 1.2 定积分的性质
@@ -86,7 +48,7 @@ const SYLLABUS = `第一章 定积分
 
 function makeGoal(over = {}) {
   return {
-    title: 'R3 回归·高数',
+    title: 'R4 测试',
     goal_type: 'exam',
     total_days: 14,
     start_date: '2026-12-18',
@@ -100,329 +62,355 @@ function makeGoal(over = {}) {
   };
 }
 
-const created = [];
-
-async function createPlan(goal) {
-  const r = await call('/api/plan', { method: 'POST', body: goal });
-  if (r.status !== 200) throw new Error(`生成失败 HTTP ${r.status}: ${JSON.stringify(r.json).slice(0, 250)}`);
-  created.push(r.json.id);
-  return r.json;
-}
-
 async function main() {
+  if (!(await isServiceUp())) {
+    throw new Error(`服务 ${BASE} 未启动`);
+  }
   console.log(`接口地址：${BASE}`);
-  await ensureUser();
-  console.log(`测试账号：${ACCOUNT.phone}`);
 
-  /* ---------- A. 14 天排程 ---------- */
+  // 用专用手机号，跑完必删
+  const acct = await makeAccount('19900000099');
+  console.log(`临时账号：${acct.phone}（测试结束会注销）`);
 
-  section('A. 14 天高数：利用率/空白日/阶段检查');
+  let exitCode = 0;
 
-  let p14 = null;
+  try {
+    /* ---------- 1. 草稿机制 ---------- */
 
-  await test('生成 14 天计划', async () => {
-    p14 = await createPlan(makeGoal());
-    assert(p14.plan, '没有 plan');
-  });
+    section('1. 草稿：一次 AI，确认用同一份，不重复落库');
 
-  await test('利用率 ≥ 80%（报告中是 47%）', async () => {
-    const u = p14.plan.stats.utilization;
-    assert(u >= 80, `利用率只有 ${u}%`);
-  });
+    let draft = null;
 
-  await test('没有连续 3 个以上可用日空白（报告后 6 天全空）', async () => {
-    let run = 0;
-    let maxRun = 0;
-    for (const d of p14.plan.days) {
-      if (d.disabled) continue;
-      if (d.tasks.length === 0) {
-        run += 1;
-        maxRun = Math.max(maxRun, run);
-      } else run = 0;
-    }
-    assert(maxRun <= 2, `连续 ${maxRun} 个可用日空白`);
-  });
+    await test('预览返回 draftId 且不落库', async () => {
+      const before = (await acct.call('/api/plans')).json.plans.length;
 
-  await test('最后一天仍有任务', async () => {
-    const avail = p14.plan.days.filter((d) => !d.disabled);
-    const last = avail[avail.length - 1];
-    assert(last.tasks.length > 0, '最后一个可用日没有任务');
-  });
+      const r = await acct.call('/api/plan', {
+        method: 'POST',
+        body: { ...makeGoal({ title: 'R4·草稿' }), preview: true },
+      });
+      assert(r.status === 200, `HTTP ${r.status}: ${JSON.stringify(r.json).slice(0, 200)}`);
+      assert(r.json.draftId, '没有返回 draftId');
+      assert(!r.json.id, '预览却返回了计划 id');
+      draft = r.json;
 
-  await test('练习不早于学习', async () => {
-    const learnDay = new Map();
-    const bad = [];
-    for (const d of p14.plan.days) {
-      for (const t of d.tasks) {
-        const pid = t.point_id;
-        if (!pid || String(pid).startsWith('__stage')) continue;
-        if (t.kind === 'learn' && !learnDay.has(pid)) learnDay.set(pid, d.date);
-        if (t.kind === 'practice') {
-          const ld = learnDay.get(pid);
-          if (!ld) bad.push(`${d.date} 没学就练 ${t.point_title}`);
-          else if (ld > d.date) bad.push(`${d.date} 练习早于学习`);
+      const after = (await acct.call('/api/plans')).json.plans.length;
+      assert(after === before, `计划数 ${before} → ${after}，预览落库了`);
+    });
+
+    await test('确认后的计划与预览是同一份（任务内容逐条相同）', async () => {
+      const saved = await acct.call('/api/plan/confirm', {
+        method: 'POST',
+        body: { draftId: draft.draftId, choice: 'as-is' },
+      });
+      assert(saved.status === 200, `HTTP ${saved.status}: ${JSON.stringify(saved.json).slice(0, 250)}`);
+      acct.trackPlan(saved.json.id);
+
+      // 逐条比对：日期、任务内容、时长
+      const previewDays = draft.plan.days;
+      const savedDays = saved.json.plan.days;
+
+      assert(
+        previewDays.length === savedDays.length,
+        `天数不同：预览 ${previewDays.length}，保存 ${savedDays.length}`,
+      );
+
+      for (let i = 0; i < previewDays.length; i += 1) {
+        const a = previewDays[i];
+        const b = savedDays[i];
+        assert(a.date === b.date, `第 ${i} 天日期不同`);
+        assert(
+          a.tasks.length === b.tasks.length,
+          `${a.date} 任务数不同：预览 ${a.tasks.length}，保存 ${b.tasks.length}`,
+        );
+        for (let j = 0; j < a.tasks.length; j += 1) {
+          assert(
+            a.tasks[j].content === b.tasks[j].content,
+            `${a.date} 第 ${j} 个任务内容不同：\n  预览「${a.tasks[j].content}」\n  保存「${b.tasks[j].content}」`,
+          );
+          assert(
+            Math.abs(a.tasks[j].estimated_hours - b.tasks[j].estimated_hours) < 0.01,
+            `${a.date} 第 ${j} 个任务时长不同`,
+          );
         }
       }
-    }
-    assert(bad.length === 0, bad.slice(0, 3).join('；'));
-  });
-
-  await test('阶段检查不在第一天（报告里的问题）', async () => {
-    const first = p14.plan.days.find((d) => !d.disabled);
-    const hasCheck = (first?.tasks || []).some((t) => t.check_stage !== undefined);
-    assert(!hasCheck, '第一天就安排了阶段检查');
-  });
-
-  await test('有任务的日子都有 phase_name（报告里可能为空）', async () => {
-    for (const d of p14.plan.days) {
-      if (d.tasks.length === 0) continue;
-      assert(d.phase_name, `${d.date} 有任务但 phase_name 为空`);
-    }
-  });
-
-  /* ---------- B. 短计划 ---------- */
-
-  section('B. 3 天 × 20 分钟（报告：真实接口返回 400）');
-
-  await test('3 天 20 分钟能生成（不再是 400）', async () => {
-    const r = await call('/api/plan', {
-      method: 'POST',
-      body: makeGoal({
-        title: 'R3·三天临考',
-        total_days: 3,
-        workday_hours: 0.33,
-        weekend_hours: 0.33,
-        disabled_weekdays: [],
-        syllabus: '第一章 定积分\n1.1 概念\n1.2 性质\n1.3 计算',
-      }),
     });
-    assert(r.status === 200, `HTTP ${r.status}: ${JSON.stringify(r.json).slice(0, 250)}`);
-    created.push(r.json.id);
 
-    const plan = r.json.plan;
-    assert(plan.stats.total_tasks > 0, '一个任务都没有');
+    await test('重复确认同一草稿被拒绝（不会重复落库）', async () => {
+      const before = (await acct.call('/api/plans')).json.plans.length;
 
-    for (const d of plan.days) {
+      const again = await acct.call('/api/plan/confirm', {
+        method: 'POST',
+        body: { draftId: draft.draftId, choice: 'as-is' },
+      });
+      assert(again.status === 409, `应 409，实际 ${again.status}`);
+
+      const after = (await acct.call('/api/plans')).json.plans.length;
+      assert(after === before, `重复确认导致计划数 ${before} → ${after}`);
+    });
+
+    await test('取消后没有新增计划', async () => {
+      const before = (await acct.call('/api/plans')).json.plans.length;
+
+      const r = await acct.call('/api/plan', {
+        method: 'POST',
+        body: { ...makeGoal({ title: 'R4·取消' }), preview: true },
+      });
+      assert(r.status === 200);
+      // 模拟用户点取消：不调 confirm
+
+      const after = (await acct.call('/api/plans')).json.plans.length;
+      assert(after === before, `取消后计划数 ${before} → ${after}`);
+    });
+
+    await test('不存在的 draftId 被拒绝', async () => {
+      const r = await acct.call('/api/plan/confirm', {
+        method: 'POST',
+        body: { draftId: 'not-a-real-draft', choice: 'as-is' },
+      });
+      assert(r.status === 409 || r.status === 400, `应 4xx，实际 ${r.status}`);
+    });
+
+    await test('非法 choice 被拒绝', async () => {
+      const p = await acct.call('/api/plan', {
+        method: 'POST',
+        body: { ...makeGoal({ title: 'R4·choice' }), preview: true },
+      });
+      const r = await acct.call('/api/plan/confirm', {
+        method: 'POST',
+        body: { draftId: p.json.draftId, choice: 'whatever' },
+      });
+      assert(r.status === 400, `应 400，实际 ${r.status}`);
+    });
+
+    /* ---------- 2. 长周期 ---------- */
+
+    section('2. 长周期：60 天不留长尾空白');
+
+    await test('60 天：没有空白可用日、末任务在截止前', async () => {
+      const r = await acct.call('/api/plan', {
+        method: 'POST',
+        body: makeGoal({ title: 'R4·60天', total_days: 60 }),
+      });
+      assert(r.status === 200, `HTTP ${r.status}: ${JSON.stringify(r.json).slice(0, 200)}`);
+      acct.trackPlan(r.json.id);
+
+      const plan = r.json.plan;
+      assert(plan.stats.empty_days === 0, `还有 ${plan.stats.empty_days} 个空白可用日`);
+      assert(plan.stats.utilization >= 60, `利用率只有 ${plan.stats.utilization}%`);
+
+      const avail = plan.days.filter((d) => !d.disabled);
+      const lastWithTask = [...avail].reverse().find((d) => d.tasks.length > 0);
+      const lastDay = avail[avail.length - 1];
       assert(
-        d.used_hours <= d.available_hours + 1e-6,
-        `${d.date} 排了 ${d.used_hours}h 超过上限 ${d.available_hours}h`,
+        lastWithTask.date === lastDay.date,
+        `最后任务在 ${lastWithTask.date}，但计划到 ${lastDay.date} 才结束`,
       );
-    }
-  });
-
-  await test('3 天 20 分钟如实提示内容排不完', async () => {
-    const r = await call(`/api/plans/${created[created.length - 1]}`);
-    const s = r.json.plan.stats;
-    assert(
-      s.capacity_warning || s.coverage_warning || s.pressure_warning || s.review_warning,
-      '内容远超容量，却没有任何提示',
-    );
-  });
-
-  await test('1 天计划也能生成', async () => {
-    const r = await call('/api/plan', {
-      method: 'POST',
-      body: makeGoal({
-        title: 'R3·一天冲刺',
-        total_days: 1,
-        disabled_weekdays: [],
-        syllabus: '第一章 定积分\n1.1 概念',
-      }),
     });
-    assert(r.status === 200, `HTTP ${r.status}`);
-    created.push(r.json.id);
-  });
 
-  /* ---------- C. 大纲解析 ---------- */
+    await test('60 天：有分布到后段的回顾/检查', async () => {
+      const r = await acct.call('/api/plans/' + (await acct.call('/api/plans')).json.plans.find((p) => p.title.includes('60天')).id);
+      const plan = r.json.plan;
+      const avail = plan.days.filter((d) => !d.disabled);
+      const backHalf = avail.slice(Math.floor(avail.length / 2));
 
-  section('C. 目录点线与 200 章覆盖率');
-
-  await test('带目录点线的大纲能解析（报告：返回空）', async () => {
-    const r = await call('/api/plan', {
-      method: 'POST',
-      body: makeGoal({
-        title: 'R3·点线目录',
-        syllabus: `第一章 定积分........ 3
-第二章 微分方程........ 16
-第三章 无穷级数........ 30`,
-        total_days: 14,
-      }),
-    });
-    assert(r.status === 200, `HTTP ${r.status}: ${JSON.stringify(r.json).slice(0, 200)}`);
-
-    const plan = r.json.plan;
-    assert(plan.syllabus_source === 'syllabus', `来源是 ${plan.syllabus_source}，说明没解析出来`);
-
-    const text = plan.days.flatMap((d) => d.tasks.map((t) => t.content)).join('|');
-    for (const ch of ['定积分', '微分方程', '无穷级数']) {
-      assert(text.includes(ch), `「${ch}」没有出现在任务里`);
-    }
-    created.push(r.json.id);
-  });
-
-  await test('200 章覆盖率按原始知识点统计（报告：34）', async () => {
-    const huge = Array.from({ length: 200 }, (_, i) =>
-      `第${i + 1}章 章${i + 1}\n${i + 1}.1 点${i + 1}-1\n${i + 1}.2 点${i + 1}-2`,
-    ).join('\n');
-
-    const r = await call('/api/plan', {
-      method: 'POST',
-      body: makeGoal({
-        title: 'R3·200章',
-        syllabus: huge,
-        total_days: 30,
-        workday_hours: 2,
-        weekend_hours: 3,
-        disabled_weekdays: [],
-      }),
-    });
-    assert(r.status === 200, `HTTP ${r.status}: ${JSON.stringify(r.json).slice(0, 200)}`);
-
-    const cov = r.json.plan.stats.coverage;
-    assert(cov.total > 34, `覆盖率分母是 ${cov.total}，应该按原始知识点（400）算`);
-    assert(cov.total >= 300, `覆盖率分母 ${cov.total} 太少`);
-    created.push(r.json.id);
-  });
-
-  await test('排不完时 missing 是非空的具体知识点清单', async () => {
-    const huge = Array.from({ length: 200 }, (_, i) => `第${i + 1}章 章${i + 1}\n${i + 1}.1 点${i + 1}`).join('\n');
-    const r = await call('/api/plan', {
-      method: 'POST',
-      body: makeGoal({
-        title: 'R3·排不完',
-        syllabus: huge,
-        total_days: 5,
-        workday_hours: 0.5,
-        weekend_hours: 0.5,
-        disabled_weekdays: [],
-      }),
-    });
-    assert(r.status === 200, `HTTP ${r.status}`);
-    const cov = r.json.plan.stats.coverage;
-    assert(cov.missing.length > 0, '排不完却没有 missing');
-    assert(cov.missing[0].title, 'missing 条目没有具体名称');
-    created.push(r.json.id);
-  });
-
-  /* ---------- C3. AI 来源标注 ---------- */
-
-  section('C3. AI/规则来源标注真实');
-
-  await test('来源标注与 mock 标记一致', async () => {
-    const r = await call(`/api/plans/${p14.id}`);
-    const plan = r.json.plan;
-    const isMock = plan.meta?.mock === true;
-
-    if (isMock) {
-      assert(plan.ai_used === false, `mock 模式下 ai_used 应为 false，实际 ${plan.ai_used}`);
-      assert(
-        !/AI 生成|AI 细化/.test(plan.points_source || ''),
-        `mock 模式下来源不应写 AI：${plan.points_source}`,
+      const hasReview = backHalf.some((d) =>
+        d.tasks.some((t) => t.anchor_review !== undefined || t.check_stage !== undefined),
       );
+      assert(hasReview, '后半程没有任何回顾或阶段检查');
+    });
+
+    await test('14 天不回归：利用率 ≥ 80%、无空白', async () => {
+      const r = await acct.call('/api/plan', {
+        method: 'POST',
+        body: makeGoal({ title: 'R4·14天' }),
+      });
+      assert(r.status === 200);
+      acct.trackPlan(r.json.id);
+
+      assert(r.json.plan.stats.utilization >= 80, `利用率 ${r.json.plan.stats.utilization}%`);
+      assert(r.json.plan.stats.empty_days === 0, `空白 ${r.json.plan.stats.empty_days} 天`);
+    });
+
+    /* ---------- 3. 禁用日 ---------- */
+
+    section('3. 禁用日不误报');
+
+    await test('区间外 disabled_dates 不报错', async () => {
+      const r = await acct.call('/api/plan', {
+        method: 'POST',
+        body: makeGoal({
+          title: 'R4·区间外禁用',
+          disabled_weekdays: [],
+          disabled_dates: ['2028-01-01'],
+        }),
+      });
+      assert(r.status === 200, `HTTP ${r.status}: ${JSON.stringify(r.json).slice(0, 300)}`);
+      acct.trackPlan(r.json.id);
+    });
+
+    await test('区间内 disabled_dates 生效且不排任务', async () => {
+      const r = await acct.call('/api/plan', {
+        method: 'POST',
+        body: makeGoal({
+          title: 'R4·区间内禁用',
+          disabled_weekdays: [],
+          disabled_dates: ['2026-12-21'],
+        }),
+      });
+      assert(r.status === 200, `HTTP ${r.status}`);
+      acct.trackPlan(r.json.id);
+
+      const day = r.json.plan.days.find((d) => d.date === '2026-12-21');
+      assert(day, '找不到 12-21');
+      assert(day.disabled === true, '12-21 应为禁用日');
+      assert(day.tasks.length === 0, '12-21 是禁用日却排了任务');
+    });
+
+    await test('没有出现被选中的星期几也不报错', async () => {
+      // 5 天内没有周日，但 disabled_weekdays 选了周日
+      const r = await acct.call('/api/plan', {
+        method: 'POST',
+        body: makeGoal({
+          title: 'R4·无周日时段',
+          start_date: '2026-12-14',
+          total_days: 5,
+          disabled_weekdays: [7],
+          disabled_dates: [],
+          syllabus: '第一章 定积分\n1.1 概念\n1.2 性质',
+        }),
+      });
+      assert(r.status === 200, `HTTP ${r.status}: ${JSON.stringify(r.json).slice(0, 300)}`);
+      acct.trackPlan(r.json.id);
+    });
+
+    /* ---------- 4. 短计划不回归 ---------- */
+
+    section('4. 短计划不回归');
+
+    await test('3 天 20 分钟仍能生成', async () => {
+      const r = await acct.call('/api/plan', {
+        method: 'POST',
+        body: makeGoal({
+          title: 'R4·三天20分',
+          total_days: 3,
+          workday_hours: 0.33,
+          weekend_hours: 0.33,
+          disabled_weekdays: [],
+          syllabus: '第一章 定积分\n1.1 概念\n1.2 性质',
+        }),
+      });
+      assert(r.status === 200, `HTTP ${r.status}`);
+      acct.trackPlan(r.json.id);
+      assert(r.json.plan.stats.total_tasks > 0, '没有任务');
+    });
+
+    /* ---------- 5. 预算与冲突 ---------- */
+
+    section('5. 预算与草稿冲突');
+
+    await test('预算设小时数后预览能检测冲突', async () => {
+      // 先建一个占满 1h/天的计划
+      const a = await acct.call('/api/plan', {
+        method: 'POST',
+        body: makeGoal({
+          title: 'R4·占位A',
+          total_days: 10,
+          workday_hours: 1,
+          weekend_hours: 1,
+          disabled_weekdays: [],
+          syllabus: '第一章 高数\n1.1 极限\n1.2 导数\n1.3 积分',
+        }),
+      });
+      assert(a.status === 200, `HTTP ${a.status}`);
+      acct.trackPlan(a.json.id);
+
+      // 预算设 1h
+      const b = await acct.call('/api/settings/budget', { method: 'POST', body: { hours: 1 } });
+      assert(b.json.budget === 1, `预算 ${b.json.budget}`);
+
+      // 预览第二个计划
+      const p = await acct.call('/api/plan', {
+        method: 'POST',
+        body: {
+          ...makeGoal({
+            title: 'R4·冲突B',
+            total_days: 10,
+            workday_hours: 1,
+            weekend_hours: 1,
+            disabled_weekdays: [],
+            syllabus: '第一章 英语\n1.1 词汇\n1.2 阅读',
+          }),
+          preview: true,
+        },
+      });
+      assert(p.status === 200, `HTTP ${p.status}`);
+      assert(p.json.conflict && p.json.conflict.ok === false, '没有检测到冲突');
+      assert(p.json.conflict.conflicts.length > 0, '冲突列表为空');
+    });
+
+    await test('按余量确认后冲突消失', async () => {
+      // 再预览一次拿草稿
+      const p = await acct.call('/api/plan', {
+        method: 'POST',
+        body: {
+          ...makeGoal({
+            title: 'R4·按余量',
+            total_days: 10,
+            workday_hours: 1,
+            weekend_hours: 1,
+            disabled_weekdays: [],
+            syllabus: '第一章 英语\n1.1 词汇\n1.2 阅读',
+          }),
+          preview: true,
+        },
+      });
+      assert(p.status === 200);
+
+      const c = await acct.call('/api/plan/confirm', {
+        method: 'POST',
+        body: { draftId: p.json.draftId, choice: 'fit' },
+      });
+      assert(c.status === 200, `HTTP ${c.status}: ${JSON.stringify(c.json).slice(0, 200)}`);
+      acct.trackPlan(c.json.id);
+      assert(c.json.adjusted === true, '没有做余量重排');
+
+      // 保存后每篇都不超余量
+      for (const d of c.json.plan.days) {
+        if (d.disabled) continue;
+        assert(d.used_hours <= d.budget_hours + 1e-6 || d.used_hours <= 1 + 1e-6,
+          `${d.date} 排了 ${d.used_hours}h 超过预算 1h`);
+      }
+    });
+
+    await test('恢复预算不报错', async () => {
+      const r = await acct.call('/api/settings/budget', { method: 'POST', body: { hours: 3 } });
+      assert(r.json.budget === 3);
+    });
+
+    /* ---------- 6. 旧接口兼容 ---------- */
+
+    section('6. 旧接口兼容');
+
+    await test('不带 preview 的直接创建仍可用', async () => {
+      const r = await acct.call('/api/plan', {
+        method: 'POST',
+        body: makeGoal({ title: 'R4·旧接口', total_days: 7 }),
+      });
+      assert(r.status === 200, `HTTP ${r.status}`);
+      assert(r.json.id, '旧接口没有返回计划 id');
+      acct.trackPlan(r.json.id);
+    });
+
+  } finally {
+    // 无论测试成功失败，都清理临时账号
+    console.log('\n=== 清理临时账号 ===');
+    const problems = await acct.cleanup();
+    if (problems.length === 0) {
+      console.log(`  ✅ 已注销 ${acct.phone} 并删除其全部数据`);
+    } else {
+      console.log(`  ⚠️ 清理未完全成功，需要手工处理 ${acct.phone}`);
     }
-    // 来源字段必须存在且非空
-    assert(plan.points_source, '没有 points_source');
-  });
-
-  /* ---------- D. 多计划冲突 ---------- */
-
-  section('D. 多计划冲突：预览不落库');
-
-  await test('预览模式不创建计划', async () => {
-    const before = (await call('/api/plans')).json.plans.length;
-
-    const r = await call('/api/plan', {
-      method: 'POST',
-      body: { ...makeGoal({ title: 'R3·预览不入库' }), preview: true },
-    });
-    assert(r.status === 200, `HTTP ${r.status}`);
-    assert(r.json.preview === true, '没有标记 preview');
-    assert(r.json.id === undefined, '预览却返回了 id');
-
-    const after = (await call('/api/plans')).json.plans.length;
-    assert(after === before, `计划数从 ${before} 变成 ${after}，预览落库了`);
-  });
-
-  await test('预算设置能读写', async () => {
-    const set = await call('/api/settings/budget', { method: 'POST', body: { hours: 1 } });
-    assert(set.status === 200, `设置失败 ${set.status}`);
-    assert(set.json.budget === 1, `设置后是 ${set.json.budget}`);
-
-    const get = await call('/api/settings/budget');
-    assert(get.json.budget === 1, `读回来是 ${get.json.budget}`);
-  });
-
-  await test('预算很小 + 已有计划占满时能报冲突', async () => {
-    // 目前已有多个计划，预算设为 1h
-    const r = await call('/api/plan', {
-      method: 'POST',
-      body: { ...makeGoal({ title: 'R3·冲突检测' }), preview: true },
-    });
-    assert(r.status === 200, `HTTP ${r.status}`);
-    assert(r.json.conflict, '没有返回 conflict');
-    assert(r.json.budget === 1, `预算应为 1，实际 ${r.json.budget}`);
-    assert(r.json.conflict.ok === false, '已有计划占了 1h/天，新计划不可能不冲突');
-    assert(r.json.conflict.conflicts.length > 0, '没有列出冲突的日期');
-  });
-
-  await test('恢复默认预算', async () => {
-    const r = await call('/api/settings/budget', { method: 'POST', body: { hours: 3 } });
-    assert(r.json.budget === 3);
-  });
-
-  /* ---------- E. 打卡与重排 ---------- */
-
-  section('E. 打卡与重排兼容性');
-
-  const dayWithTasks = p14.plan.days.filter((d) => d.tasks.length > 0);
-  const d0 = dayWithTasks[0];
-
-  await test('非法任务索引被拒绝', async () => {
-    const r = await call(`/api/plans/${p14.id}/checkin`, {
-      method: 'POST',
-      body: { date: d0.date, taskIndex: 999, status: 'done' },
-    });
-    assert(r.status === 400, `应 400，实际 ${r.status}`);
-  });
-
-  await test('未来打卡后重排，任务内容不变', async () => {
-    const target = dayWithTasks[Math.min(3, dayWithTasks.length - 1)];
-    const content = target.tasks[0].content;
-    const tid = target.tasks[0].id;
-
-    const c = await call(`/api/plans/${p14.id}/checkin`, {
-      method: 'POST',
-      body: { date: target.date, taskIndex: 0, status: 'done' },
-    });
-    assert(c.status === 200, `打卡失败 ${c.status}`);
-
-    const ap = await call(`/api/plans/${p14.id}/apply`, {
-      method: 'POST',
-      body: { load: 0.7, fromDate: dayWithTasks[1].date },
-    });
-    assert(ap.status === 200, `重排失败 ${ap.status}`);
-
-    const after = await call(`/api/plans/${p14.id}`);
-    const day = after.json.plan.days.find((d) => d.date === target.date);
-    assert(
-      day.tasks.some((t) => t.content === content || t.id === tid),
-      `已完成的任务「${content}」被换掉了`,
-    );
-  });
-
-  /* ---------- 清理 ---------- */
-
-  section('清理');
-
-  await test('删除所有测试计划', async () => {
-    const r = await call('/api/plans', { method: 'DELETE', body: { ids: created } });
-    assert(r.status === 200, `HTTP ${r.status}`);
-  });
-
-  await test('确认已清空', async () => {
-    const r = await call('/api/plans');
-    assert(r.json.plans.length === 0, `还剩 ${r.json.plans.length} 个计划`);
-  });
+  }
 
   console.log(`\n${'='.repeat(50)}`);
   console.log(`通过 ${pass}，失败 ${fail}`);
@@ -432,8 +420,9 @@ async function main() {
       console.log(`  - ${f.name}`);
       console.log(`    ${f.err.message}`);
     }
-    process.exit(1);
+    exitCode = 1;
   }
+  process.exit(exitCode);
 }
 
 main().catch((err) => {

@@ -590,6 +590,119 @@ test('重排后不超排且保留任务身份', () => {
   }
 });
 
+/* ================= 最后一轮定点修复 ================= */
+
+section('R4-1. 长周期不留尾空白');
+
+test('60 天：没有空白可用日', () => {
+  const { stats } = planOf({ total_days: 60 });
+  assert.equal(stats.empty_days, 0, `还有 ${stats.empty_days} 个空白日`);
+});
+
+test('60 天：利用率 ≥ 60%（原 21%）', () => {
+  const { stats } = planOf({ total_days: 60 });
+  assert.ok(stats.utilization >= 60, `利用率只有 ${stats.utilization}%`);
+});
+
+test('60 天：最后一天仍有任务', () => {
+  const { days } = planOf({ total_days: 60 });
+  const avail = days.filter((d) => !d.disabled);
+  const last = avail[avail.length - 1];
+  assert.ok(last.tasks.length > 0, `最后一天 ${last.date} 没有任务`);
+});
+
+test('60 天：连续空白不超过 2 天', () => {
+  const { days } = planOf({ total_days: 60 });
+  let run = 0;
+  let maxRun = 0;
+  for (const d of days) {
+    if (d.disabled) continue;
+    if (d.tasks.length === 0) {
+      run += 1;
+      maxRun = Math.max(maxRun, run);
+    } else run = 0;
+  }
+  assert.ok(maxRun <= 2, `连续 ${maxRun} 天空白`);
+});
+
+test('60 天：后半程有回顾或阶段检查', () => {
+  const { days } = planOf({ total_days: 60 });
+  const avail = days.filter((d) => !d.disabled);
+  const backHalf = avail.slice(Math.floor(avail.length / 2));
+  const has = backHalf.some((d) =>
+    d.tasks.some((t) => t.anchor_review !== undefined || t.check_stage !== undefined),
+  );
+  assert.ok(has, '后半程没有回顾或检查');
+});
+
+test('90 天同样不留长尾', () => {
+  const { stats } = planOf({ total_days: 90 });
+  assert.equal(stats.empty_days, 0, `空白 ${stats.empty_days} 天`);
+});
+
+test('短中长周期都不会因为补空而重复糟任务', () => {
+  for (const n of [14, 30, 60]) {
+    const { days } = planOf({ total_days: n });
+    // 同一天不应出现两条完全相同的任务内容
+    for (const d of days) {
+      const contents = d.tasks.map((t) => t.content);
+      const dup = contents.filter((c, i) => contents.indexOf(c) !== i);
+      assert.equal(dup.length, 0, `${n} 天计划的 ${d.date} 有重复任务：${dup.join('、')}`);
+    }
+  }
+});
+
+section('R4-2. 禁用日不误报');
+
+test('区间外 disabled_dates 不触发不变量错误', () => {
+  const goal = { ...GOAL, disabled_weekdays: [], disabled_dates: ['2028-01-01'] };
+  const { points } = buildPointList(goal);
+  const r = expandPlan({ goal, points });
+  const errors = checkPlanInvariants(goal, { ...r, points });
+  assert.equal(errors.length, 0, errors.join('；'));
+});
+
+test('区间内 disabled_dates 正确生效', () => {
+  const goal = { ...GOAL, disabled_weekdays: [], disabled_dates: ['2026-12-21'] };
+  const { points } = buildPointList(goal);
+  const r = expandPlan({ goal, points });
+
+  const day = r.days.find((d) => d.date === '2026-12-21');
+  assert.equal(day.disabled, true, '12-21 应为禁用日');
+  assert.equal(day.tasks.length, 0, '禁用日排了任务');
+
+  const errors = checkPlanInvariants(goal, { ...r, points });
+  assert.equal(errors.length, 0, errors.join('；'));
+});
+
+test('选了周日但区间内没有周日，不报错', () => {
+  const goal = {
+    ...GOAL,
+    start_date: '2026-12-14',
+    total_days: 5,
+    disabled_weekdays: [7],
+    disabled_dates: [],
+    syllabus: '第一章 定积分\n1.1 概念\n1.2 性质',
+  };
+  const { points } = buildPointList(goal);
+  const r = expandPlan({ goal, points });
+  const errors = checkPlanInvariants(goal, { ...r, points });
+  assert.equal(errors.length, 0, errors.join('；'));
+});
+
+test('真的排了任务在禁用日会被抓到', () => {
+  const goal = { ...GOAL, disabled_weekdays: [], disabled_dates: ['2026-12-22'] };
+  const { points } = buildPointList(goal);
+  const r = expandPlan({ goal, points });
+
+  // 人为往禁用日塞任务，检查能否抓到
+  const bad = r.days.map((d) =>
+    d.date === '2026-12-22' ? { ...d, tasks: [{ content: 'x', estimated_hours: 0.5 }] } : d,
+  );
+  const errors = checkPlanInvariants(goal, { days: bad, stats: r.stats, points });
+  assert.ok(errors.length > 0, '禁用日排了任务却没报错');
+});
+
 /* ---------------- 汇总 ---------------- */
 
 console.log(`\n${'='.repeat(50)}`);
