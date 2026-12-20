@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { requestJSON } from '@/lib/fetcher';
 import { compressImage } from '@/lib/compress-image';
 import Avatar from '@/app/components/avatar';
+import TextBackdrop, { DEFAULT_BG, inkOf, TEXT_BACKGROUNDS } from './text-backdrop';
 
 /**
  * 学习动态。
@@ -33,6 +34,7 @@ function leftText(hours) {
 function Composer({ onClose, onPosted }) {
   const [text, setText] = useState('');
   const [image, setImage] = useState('');
+  const [bg, setBg] = useState(DEFAULT_BG);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const fileRef = useRef(null);
@@ -60,7 +62,7 @@ function Composer({ onClose, onPosted }) {
     try {
       const res = await requestJSON('/api/moments', {
         method: 'POST',
-        body: { text: text.trim(), image },
+        body: { text: text.trim(), image, bg: image ? '' : bg },
       });
       onPosted(res.moments || []);
       onClose();
@@ -81,6 +83,17 @@ function Composer({ onClose, onPosted }) {
           </button>
         </div>
 
+        {/* 纯文字时先看到成品的底纸预览 */}
+        {!image && text.trim() && (
+          <div className="composer-preview">
+            <TextBackdrop bg={bg}>
+              <p className="composer-preview-text" style={{ color: inkOf(bg) }}>
+                {text}
+              </p>
+            </TextBackdrop>
+          </div>
+        )}
+
         <textarea
           className="moment-input"
           value={text}
@@ -96,6 +109,23 @@ function Composer({ onClose, onPosted }) {
             <button type="button" className="moment-remove" onClick={() => setImage('')}>
               ×
             </button>
+          </div>
+        )}
+
+        {/* 纯文字时可选底纸，和抖音一样在底部排一排 */}
+        {!image && (
+          <div className="bg-picker">
+            {TEXT_BACKGROUNDS.map((b) => (
+              <button
+                type="button"
+                key={b.key}
+                className={`bg-chip tb tb-${b.key} ${bg === b.key ? 'on' : ''}`}
+                onClick={() => setBg(b.key)}
+                title={b.name}
+              >
+                <span style={{ color: b.ink }}>字</span>
+              </button>
+            ))}
           </div>
         )}
 
@@ -154,10 +184,10 @@ function Viewer({ person, onClose, onDelete, isSelf }) {
 
   return (
     <div className="dy-viewer">
-      {/* 背景：有图用图虚化铺底，没图用深色 */}
-      {m.image && (
+      {/* 背景：有图用图虚化铺底；纯文字用底纸 */}
+      {m.image ? (
         <div className="dy-bg" style={{ backgroundImage: `url(${m.image})` }} aria-hidden />
-      )}
+      ) : null}
 
       <div className="dy-top">
         <div className="dy-bars">
@@ -195,9 +225,15 @@ function Viewer({ person, onClose, onDelete, isSelf }) {
       <button type="button" className="dy-hit right" onClick={goNext} aria-label="下一条" />
 
       <div className="dy-main">
-        {m.image
-          ? <img className="dy-img" src={m.image} alt="" />
-          : <p className="dy-text-big">{m.text}</p>}
+        {m.image ? (
+          <img className="dy-img" src={m.image} alt="" />
+        ) : (
+          <TextBackdrop bg={m.bg || DEFAULT_BG}>
+            <p className="dy-text-big" style={{ color: inkOf(m.bg || DEFAULT_BG) }}>
+              {m.text}
+            </p>
+          </TextBackdrop>
+        )}
       </div>
 
       <div className="dy-bottom">
