@@ -1,6 +1,6 @@
 import { getCurrentUser } from '@/lib/auth';
 import { savePlan, listPlansInRange } from '@/lib/repo';
-import { takeDraft, consumeDraft } from '@/lib/draft-store';
+import { takeDraft, consumeDraft, releaseDraft } from '@/lib/draft-store';
 import { getDailyBudget, previewNewPlan, remainingPerDay } from '@/lib/budget';
 import { expandPlan } from '@/lib/expand';
 
@@ -56,7 +56,8 @@ export async function POST(request) {
     // 预算在预览之后变过 → 需要用户二次确认
     const budgetChanged = Number(draft.budget) !== Number(budget);
     if (budgetChanged && freshConflict && !freshConflict.ok && choice === 'as-is') {
-      // 不消费草稿，让用户重新决定
+      // 交还草稿：让用户重新决定后还能用同一份
+      releaseDraft(draftId);
       return Response.json(
         {
           error: `每日总预算变成了 ${budget} 小时，这份计划现在会超额。请重新确认。`,

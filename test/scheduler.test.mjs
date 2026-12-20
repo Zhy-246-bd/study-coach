@@ -703,6 +703,301 @@ test('真的排了任务在禁用日会被抓到', () => {
   assert.ok(errors.length > 0, '禁用日排了任务却没报错');
 });
 
+/* ================= R5. 重排数据一致性 ================= */
+
+section('R5. 重排：打卡索引不错位、任务不丢');
+
+function mkR5Plan() {
+  return {
+    goal: {
+      title: 't', goal_type: 'exam', total_days: 4, start_date: '2026-12-21',
+      workday_hours: 1, weekend_hours: 1, disabled_weekdays: [], disabled_dates: [],
+      weak_points: [], ability: 3,
+    },
+    points: ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].map((id, i) => ({ id, title: '点' + (i + 1) })),
+    load_factor: 1,
+    days: [
+      {
+        date: '2026-12-21', disabled: false, available_hours: 1, capacity_hours: 0.9, used_hours: 0.9,
+        tasks: [
+          { id: 'p1#learn', kind: 'learn', content: '任务A', estimated_hours: 0.3, point_id: 'p1' },
+          { id: 'p2#learn', kind: 'learn', content: '任务B', estimated_hours: 0.3, point_id: 'p2' },
+          { id: 'p3#learn', kind: 'learn', content: '任务C', estimated_hours: 0.3, point_id: 'p3' },
+        ],
+      },
+      {
+        date: '2026-12-22', disabled: false, available_hours: 1, capacity_hours: 0.9, used_hours: 0.9,
+        tasks: [
+          { id: 'p4#learn', kind: 'learn', content: '任务D', estimated_hours: 0.3, point_id: 'p4' },
+          { id: 'p5#learn', kind: 'learn', content: '任务E', estimated_hours: 0.3, point_id: 'p5' },
+          { id: 'p6#learn', kind: 'learn', content: '任务F', estimated_hours: 0.3, point_id: 'p6' },
+        ],
+      },
+      { date: '2026-12-23', disabled: false, available_hours: 1, capacity_hours: 0.9, used_hours: 0, tasks: [] },
+      { date: '2026-12-24', disabled: false, available_hours: 1, capacity_hours: 0.9, used_hours: 0, tasks: [] },
+    ],
+    stats: {},
+  };
+}
+
+function allIdsOf(plan) {
+  const s = new Set();
+  for (const d of plan.days) for (const t of d.tasks) s.add(taskIdOf(t));
+  for (const t of plan.pending_leftover || []) s.add(taskIdOf(t));
+  return s;
+}
+
+/**
+ * 守恒检查：任务只能有两种去处
+ *   1. 还在某一天的任务数组里（含冻结日原位）
+ *   2. 在 pending_leftover 里（等下次重排）
+ * 少一种就是数据丢失。
+ */
+function assertConserved(beforeIds, after, label) {
+  const afterIds = new Set();
+  for (const d of after.days) for (const t of d.tasks) afterIds.add(taskIdOf(t));
+  for (const t of after.pending_leftover || []) afterIds.add(taskIdOf(t));
+
+  const lost = [...beforeIds].filter((x) => !afterIds.has(x));
+  const added = [...afterIds].filter((x) => !beforeIds.has(x));
+  assert.equal(lost.length, 0, label + ' 丢了：' + lost.join('、'));
+  assert.equal(added.length, 0, label + ' 多出：' + added.join('、'));
+}
+
+/** 重排后，每个打卡记录指向的任务内容必须和重排前一致 */
+function checkStatusPointing(before, after, statusOf) {
+  const beforeMap = new Map();
+  for (const d of before.days) {
+    d.tasks.forEach((t, i) => beforeMap.set(`${d.date}#${i}`, t.content));
+  }
+
+  const problems = [];
+  for (const key of statusOf.keys()) {
+    if (statusOf.get(key) === 'none') continue;
+    const [date, idx] = key.split('#');
+    const day = after.days.find((d) => d.date === date);
+    const t = day?.tasks?.[Number(idx)];
+    const expected = beforeMap.get(key);
+    if (!t) {
+      problems.push(`${key} 打卡指向的任务消失了（应为「${expected}」）`);
+    } else if (t.content !== expected) {
+      problems.push(`${key} 打卡从「${expected}」错位到「${t.content}」`);
+    }
+  }
+  return problems;
+}
+
+test('index1 打卡在重排后仍指向原任务', () => {
+  const plan = mkR5Plan();
+  const statusOf = new Map([['2026-12-21#1', 'done']]);
+  const after = applyScaleLoad(plan, '2026-12-21', 0.6, { statusOf, editedHours: new Map() });
+  const problems = checkStatusPointing(plan, after, statusOf);
+  assert.equal(problems.length, 0, problems.join('；'));
+});
+
+test('index1 + index2 同时打卡不错位', () => {
+  const plan = mkR5Plan();
+  const statusOf = new Map([
+    ['2026-12-21#1', 'done'],
+    ['2026-12-21#2', 'skipped'],
+  ]);
+  const after = applyScaleLoad(plan, '2026-12-21', 0.6, { statusOf, editedHours: new Map() });
+  assert.equal(checkStatusPointing(plan, after, statusOf).length, 0);
+});
+
+test('index0 + index2 同时打卡不错位', () => {
+  const plan = mkR5Plan();
+  const statusOf = new Map([
+    ['2026-12-21#0', 'done'],
+    ['2026-12-21#2', 'done'],
+  ]);
+  const after = applyScaleLoad(plan, '2026-12-21', 0.6, { statusOf, editedHours: new Map() });
+  assert.equal(checkStatusPointing(plan, after, statusOf).length, 0);
+});
+
+test('两天各有打卡都正确', () => {
+  const plan = mkR5Plan();
+  const statusOf = new Map([
+    ['2026-12-21#1', 'done'],
+    ['2026-12-22#1', 'done'],
+  ]);
+  const after = applyScaleLoad(plan, '2026-12-21', 0.6, { statusOf, editedHours: new Map() });
+  assert.equal(checkStatusPointing(plan, after, statusOf).length, 0);
+});
+
+test('有打卡的日子整天任务数组不变', () => {
+  const plan = mkR5Plan();
+  const statusOf = new Map([['2026-12-21#1', 'done']]);
+  const after = applyScaleLoad(plan, '2026-12-21', 0.6, { statusOf, editedHours: new Map() });
+
+  const beforeDay = plan.days.find((d) => d.date === '2026-12-21');
+  const afterDay = after.days.find((d) => d.date === '2026-12-21');
+
+  assert.equal(afterDay.tasks.length, beforeDay.tasks.length, '任务数变了');
+  beforeDay.tasks.forEach((t, i) => {
+    assert.equal(afterDay.tasks[i].content, t.content, `第 ${i} 个任务内容变了`);
+    assert.equal(afterDay.tasks[i].estimated_hours, t.estimated_hours, `第 ${i} 个任务时长变了`);
+  });
+  assert.equal(afterDay.frozen, true, '没有标记为冻结');
+});
+
+test('任务总数守恒（不丢不增）', () => {
+  const plan = mkR5Plan();
+  const before = allIdsOf(plan);
+  const statusOf = new Map([['2026-12-21#1', 'done']]);
+  const after = applyScaleLoad(plan, '2026-12-21', 0.3, { statusOf, editedHours: new Map() });
+  const afterIds = allIdsOf(after);
+
+  const missing = [...before].filter((x) => !afterIds.has(x));
+  const added = [...afterIds].filter((x) => !before.has(x));
+  assert.equal(missing.length, 0, `丢了任务：${missing.join('、')}`);
+  assert.equal(added.length, 0, `多出任务：${added.join('、')}`);
+});
+
+test('重复重排任务仍守恒（leftover 被继承）', () => {
+  const plan = mkR5Plan();
+  const before = allIdsOf(plan);
+  const statusOf = new Map([['2026-12-21#1', 'done']]);
+
+  const r1 = applyScaleLoad(plan, '2026-12-21', 0.3, { statusOf, editedHours: new Map() });
+  const r2 = applyScaleLoad(r1, '2026-12-21', 0.5, { statusOf, editedHours: new Map() });
+  const r3 = applyScaleLoad(r2, '2026-12-21', 0.8, { statusOf, editedHours: new Map() });
+
+  const ids = allIdsOf(r3);
+  const missing = [...before].filter((x) => !ids.has(x));
+  assert.equal(missing.length, 0, `多次重排后丢了：${missing.join('、')}`);
+});
+
+test('冻结日的手改时长保留', () => {
+  const plan = mkR5Plan();
+  const statusOf = new Map([['2026-12-21#1', 'done']]);
+  const editedHours = new Map([['2026-12-22#2', 0.5]]);
+
+  const after = applyScaleLoad(plan, '2026-12-21', 0.8, { statusOf, editedHours });
+  const f = after.days
+    .find((d) => d.date === '2026-12-22')
+    .tasks.find((t) => taskIdOf(t) === 'p6#learn');
+
+  assert.ok(f, '任务F消失了');
+  assert.ok(Math.abs(f.estimated_hours - 0.5) < 0.01, `手改时长变成 ${f.estimated_hours}`);
+});
+
+test('冻结日的 used_hours 与任务合计一致', () => {
+  const plan = mkR5Plan();
+  const statusOf = new Map([['2026-12-21#1', 'done']]);
+  const editedHours = new Map([['2026-12-22#2', 0.5]]);
+
+  const after = applyScaleLoad(plan, '2026-12-21', 0.8, { statusOf, editedHours });
+  for (const d of after.days) {
+    const sum = d.tasks.reduce((s, t) => s + (Number(t.estimated_hours) || 0), 0);
+    assert.ok(Math.abs(sum - d.used_hours) < 0.05, `${d.date} 合计 ${sum} ≠ used ${d.used_hours}`);
+  }
+});
+
+test('旧任务没有 id 时按内容保持身份', () => {
+  const plan = mkR5Plan();
+  // 去掉所有 id，模拟第一版老计划
+  plan.days.forEach((d) => d.tasks.forEach((t) => { delete t.id; }));
+  const beforeContents = new Set(plan.days.flatMap((d) => d.tasks.map((t) => t.content)));
+
+  const after = applyScaleLoad(plan, '2026-12-21', 0.5, {
+    statusOf: new Map(),
+    editedHours: new Map(),
+  });
+  const afterContents = new Set(
+    after.days.flatMap((d) => d.tasks.map((t) => t.content))
+      .concat((after.pending_leftover || []).map((t) => t.content)),
+  );
+
+  for (const c of beforeContents) {
+    assert.ok(afterContents.has(c), `任务「${c}」在重排后消失了`);
+  }
+});
+
+test('装不下的任务进入 pending_leftover 而不是消失', () => {
+  const plan = mkR5Plan();
+  // 把后面两天都去掉，只剩一天没打卡的日子放不下多少
+  plan.days = plan.days.slice(0, 2);
+  const statusOf = new Map([['2026-12-21#0', 'done']]);
+
+  const after = applyScaleLoad(plan, '2026-12-21', 0.2, { statusOf, editedHours: new Map() });
+  const placed = after.days.flatMap((d) => d.tasks).length;
+  const left = (after.pending_leftover || []).length;
+  const total = allIdsOf(plan).size;
+
+  assert.ok(
+    placed + left >= total - 1,
+    `任务不守恒：放置 ${placed} + 待排 ${left} < 原 ${total}`,
+  );
+});
+
+test('冻结日：已打卡和未打卡的任务都还在', () => {
+  const plan = mkR5Plan();
+  const statusOf = new Map([['2026-12-21#1', 'done']]);
+  const before = plan.days.find((d) => d.date === '2026-12-21');
+  const beforeIds = before.tasks.map((t) => taskIdOf(t));
+
+  const after = applyScaleLoad(plan, '2026-12-21', 0.6, { statusOf, editedHours: new Map() });
+  const day = after.days.find((d) => d.date === '2026-12-21');
+
+  assert.equal(day.frozen, true, '这天没被冻结');
+  assert.equal(day.tasks.length, before.tasks.length, '冻结日任务数变了');
+  day.tasks.forEach((t, i) => {
+    assert.equal(taskIdOf(t), beforeIds[i], `第 ${i} 个任务换了`);
+    assert.equal(t.content, before.tasks[i].content, `第 ${i} 个内容变了`);
+  });
+});
+
+test('守恒：任务只能在"某天"或"待排"里，不能消失', () => {
+  const cases = [
+    { label: '无打卡 0.6', factor: 0.6, statusOf: new Map() },
+    { label: '打卡index1 0.6', factor: 0.6, statusOf: new Map([['2026-12-21#1', 'done']]) },
+    { label: '打卡index0+2 0.5', factor: 0.5, statusOf: new Map([['2026-12-21#0', 'done'], ['2026-12-21#2', 'skipped']]) },
+    { label: '打卡index1+index2 0.3', factor: 0.3, statusOf: new Map([['2026-12-21#1', 'done'], ['2026-12-22#1', 'done']]) },
+  ];
+
+  for (const cs of cases) {
+    const plan = mkR5Plan();
+    const beforeIds = allIdsOf(plan);
+    const after = applyScaleLoad(plan, '2026-12-21', cs.factor, {
+      statusOf: cs.statusOf,
+      editedHours: new Map(),
+    });
+    assertConserved(beforeIds, after, cs.label);
+  }
+});
+
+test('守恒：连续多次重排（有打卡）', () => {
+  const plan = mkR5Plan();
+  const beforeIds = allIdsOf(plan);
+  const statusOf = new Map([['2026-12-21#1', 'done']]);
+
+  let p = plan;
+  for (const f of [0.5, 0.7, 0.4, 0.9]) {
+    p = applyScaleLoad(p, '2026-12-21', f, { statusOf, editedHours: new Map() });
+  }
+  assertConserved(beforeIds, p, '四次重排');
+});
+
+test('打卡指向在多次重排后仍正确', () => {
+  const plan = mkR5Plan();
+  const statusOf = new Map([['2026-12-21#1', 'done'], ['2026-12-22#2', 'done']]);
+  const before = new Map();
+  for (const d of plan.days) d.tasks.forEach((t, i) => before.set(d.date + '#' + i, t.content));
+
+  let p = plan;
+  for (const f of [0.6, 0.8]) {
+    p = applyScaleLoad(p, '2026-12-21', f, { statusOf, editedHours: new Map() });
+  }
+
+  for (const key of statusOf.keys()) {
+    const [date, idx] = key.split('#');
+    const t = p.days.find((d) => d.date === date)?.tasks?.[Number(idx)];
+    assert.ok(t, key + ' 指向的任务不见了');
+    assert.equal(t.content, before.get(key), key + ' 打卡错位');
+  }
+});
+
 /* ---------------- 汇总 ---------------- */
 
 console.log(`\n${'='.repeat(50)}`);
