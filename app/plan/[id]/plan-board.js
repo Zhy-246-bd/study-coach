@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { postJSON } from '@/lib/fetcher';
+import ScheduleInfo from './schedule-info';
 
 const LABEL = {
   none: '○ 未做',
@@ -278,15 +279,45 @@ export default function PlanBoard({ planId, plan, initialCheckins, initialReport
           <div className="stat"><b>{plan.stats.total_tasks}</b><span>任务数</span></div>
           <div className="stat"><b>{plan.stats.total_hours.toFixed(1)} h</b><span>计划时长</span></div>
           <div className="stat"><b>{Math.round(plan.stats.utilization)}%</b><span>时间利用率</span></div>
+          {plan.stats.coverage && (
+            <div className="stat">
+              <b className={plan.stats.coverage.rate < 100 ? 'warn-num' : ''}>
+                {plan.stats.coverage.covered}/{plan.stats.coverage.total}
+              </b>
+              <span>知识点覆盖</span>
+            </div>
+          )}
         </div>
+
+        {/* 排程交代：容量不够、知识点没排全、只有学没有练，都如实说 */}
+        {(plan.stats.coverage_warning ||
+          plan.stats.capacity_warning ||
+          plan.stats.practice_warning) && (
+          <div className="plan-warnings">
+            {plan.stats.capacity_warning && (
+              <p className="warn-line">{plan.stats.capacity_warning}</p>
+            )}
+            {plan.stats.coverage_warning && (
+              <p className="warn-line">{plan.stats.coverage_warning}</p>
+            )}
+            {plan.stats.practice_warning && (
+              <p className="warn-line">{plan.stats.practice_warning}</p>
+            )}
+          </div>
+        )}
+
         <div className="phases">
-          {plan.phases.map((p, i) => (
+          {(plan.phases || []).map((p) => (
             <span className="phase-chip" key={p.phase_name}>
-              {p.phase_name} · {plan.allocations[i]} 天
+              {p.phase_name}
+              {(p.points || []).length > 0 ? ` · ${p.points.length} 个知识点` : ''}
             </span>
           ))}
         </div>
       </div>
+
+      {/* 排程说明：覆盖率、未安排清单、来源、预算 */}
+      <ScheduleInfo plan={plan} conflict={plan.conflict} />
 
       {error && <div className="card error">{error}</div>}
 

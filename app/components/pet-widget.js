@@ -46,7 +46,9 @@ export default function PetWidget() {
   // 气泡自动收起用的定时器，避免"说什么都同时存在"导致提前消失
   const bubbleTimer = useRef(null);
 
-  const hidden = path === '/login';
+  // 新建/编辑计划页要填很多字段，浮在上面的卷卷会挡住输入框，
+// 在窄屏（390px）上尤其明显。这些页面先收起来。
+  const hidden = path === '/login' || path === '/new' || path.startsWith('/edit');
 
   useEffect(() => {
     let alive = true;

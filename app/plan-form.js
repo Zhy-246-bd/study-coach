@@ -38,7 +38,7 @@ export default function PlanForm() {
     start_date: todayISO(),
     workday_hours: 2,
     weekend_hours: 3,
-    disabled_weekdays: [3],
+    disabled_weekdays: [],
     weak_points: '',
     conditions: '',
     syllabus: '',
@@ -47,6 +47,8 @@ export default function PlanForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [canRetry, setCanRetry] = useState(false);
+  /** 冲突确认面板的数据：有值说明正在等用户决定 */
+  const [pending, setPending] = useState(null);
   const [smart, setSmart] = useState('');
   const [parsing, setParsing] = useState(false);
   const [parsed, setParsed] = useState(null);
@@ -157,21 +159,41 @@ export default function PlanForm() {
     if (!form.title.trim()) return '先给这个目标起个名字';
 
     const days = Number(form.total_days);
-    if (!Number.isInteger(days) || days < 7 || days > 120) {
-      return '总天数要在 7–120 天之间';
+    if (!Number.isInteger(days) || days < 1 || days > 120) {
+      return '天数要在 1–120 天之间';
     }
 
     const wd = Number(form.workday_hours);
     const we = Number(form.weekend_hours);
-    if (!(wd >= 0.5 && wd <= 12)) return '工作日时长要在 0.5–12 小时之间';
-    if (!(we >= 0.5 && we <= 12)) return '周末时长要在 0.5–12 小时之间';
+    if (!(wd >= 0.2 && wd <= 12)) return '工作日时长要在 0.2–12 小时之间';
+    if (!(we >= 0.2 && we <= 12)) return '周末时长要在 0.2–12 小时之间';
 
     if (form.disabled_weekdays.length >= 6) return '不能把 6 天及以上都设为不能学';
 
     return '';
   }
 
-  async function runGenerate() {
+  /** 把小时换成"X 分钟"，让 0.33 这种值一眼看懂 */
+  function minutesOf(h) {
+    const n = Number(h);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    const m = Math.round(n * 60);
+    return '= ' + m + ' 分钟';
+  }
+
+  /** 按开始日期 + 总天数算出截止日期 */
+  function endDateLabel() {
+    const days = Number(form.total_days);
+    if (!form.start_date || !Number.isInteger(days) || days < 1) return '—';
+    const d = new Date(form.start_date + 'T00:00:00');
+    if (Number.isNaN(d.getTime())) return '—';
+    d.setDate(d.getDate() + days - 1);
+    const y = d.getFullYear();
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    const da = String(d.getDate()).padStart(2, '0');
+    return y + '-' + mo + '-' + da;
+  }
+  async function runGenerate(opts = {}) {
     const problem = validate();
     if (problem) {
       setError(problem);
@@ -183,24 +205,68 @@ export default function PlanForm() {
     setError('');
     setCanRetry(false);
 
+    const payload = {
+      ...form,
+      total_days: Number(form.total_days),
+      workday_hours: Number(form.workday_hours),
+      weekend_hours: Number(form.weekend_hours),
+      ability: Number(form.ability),
+      weak_points: form.weak_points.split(/[,，、\s]+/).filter(Boolean),
+      conditions: form.conditions,
+      syllabus: buildSyllabus(),
+    };
+
     try {
+      // 第一次调用是"预览"：只算冲突，不落库。
+      // 用户看到冲突后可以选择"仍然创建"或"按余量压缩"，再真正保存。
+      const preview = await postJSON('/api/plan', { ...payload, preview: true });
+
+      const conflict = preview.conflict;
+      if (conflict && !conflict.ok && !opts.confirmed) {
+        // 有冲突、用户还没确认 → 停下来让用户选，不保存
+        setPending((prev) => ({
+          payload,
+          conflict,
+          plan: preview.plan,
+          budget: preview.budget,
+        }));
+        setLoading(false);
+        return;
+      }
+
+      // 没有冲突，或用户已经确认 → 真正保存
       const data = await postJSON('/api/plan', {
-        ...form,
-        total_days: Number(form.total_days),
-        workday_hours: Number(form.workday_hours),
-        weekend_hours: Number(form.weekend_hours),
-        ability: Number(form.ability),
-        weak_points: form.weak_points.split(/[,，、\s]+/).filter(Boolean),
-        conditions: form.conditions,
-        syllabus: buildSyllabus(),
+        ...payload,
+        ...(opts.acceptConflicts === false ? { acceptConflicts: false } : {}),
+        ...(opts.acceptConflicts === true ? { acceptConflicts: true } : {}),
       });
 
+      setPending(null);
       router.push(`/plan/${data.id}`);
     } catch (err) {
       setError(err.message);
       setCanRetry(true);
       setLoading(false);
     }
+  }
+
+  /** 用户选择"仍然创建（接受超额）" */
+  async function confirmDespiteConflict() {
+    if (!pending) return;
+    await runGenerate({ confirmed: true, acceptConflicts: true });
+  }
+
+  /** 用户选择"按每天余量压缩后再建" */
+  async function confirmFitToBudget() {
+    if (!pending) return;
+    await runGenerate({ confirmed: true, acceptConflicts: false });
+  }
+
+  /** 取消：什么都不保存 */
+  function cancelPending() {
+    setPending(null);
+    setLoading(false);
+    setError('');
   }
 
   async function parseGoal() {
@@ -243,6 +309,7 @@ export default function PlanForm() {
 
   function submit(e) {
     e.preventDefault();
+    if (pending) return; // 等用户处理冲突，不要重复提交
     runGenerate();
   }
 
@@ -440,11 +507,12 @@ export default function PlanForm() {
               <input
                 id="days"
                 type="number"
-                min="7"
+                min="1"
                 max="120"
                 value={form.total_days}
                 onChange={(e) => set('total_days', e.target.value)}
               />
+              <span className="field-hint">1–120 天，临考只剩几天也能排</span>
             </div>
             <div className="field">
               <label htmlFor="start">开始日期</label>
@@ -454,6 +522,9 @@ export default function PlanForm() {
                 value={form.start_date}
                 onChange={(e) => set('start_date', e.target.value)}
               />
+              <span className="field-hint">
+                截止 {endDateLabel()}
+              </span>
             </div>
           </div>
 
@@ -463,20 +534,21 @@ export default function PlanForm() {
               <input
                 id="wd"
                 type="number"
-                step="0.5"
-                min="0.5"
+                step="0.1"
+                min="0.2"
                 max="12"
                 value={form.workday_hours}
                 onChange={(e) => set('workday_hours', e.target.value)}
               />
+              <span className="field-hint">{minutesOf(form.workday_hours)}</span>
             </div>
             <div className="field">
               <label htmlFor="we">周末（小时）</label>
               <input
                 id="we"
                 type="number"
-                step="0.5"
-                min="0.5"
+                step="0.1"
+                min="0.2"
                 max="12"
                 value={form.weekend_hours}
                 onChange={(e) => set('weekend_hours', e.target.value)}
@@ -544,15 +616,54 @@ export default function PlanForm() {
           </div>
         )}
 
-        <button className="primary" type="submit" disabled={loading}>
-          {loading ? '生成中…（10–30 秒）' : '生成计划'}
-        </button>
+        {/* 冲突确认：先让用户看清会撞车，再决定要不要建 */}
+        {pending && (
+          <div className="conflict-panel">
+            <p className="conflict-title">这份计划会和你已有的计划撞车</p>
+            <p className="conflict-sub">
+              你设的每天总时间是 {pending.budget} 小时，下面这些天加起来会超：
+            </p>
+            <ul className="conflict-days">
+              {pending.conflict.conflicts.slice(0, 10).map((c) => (
+                <li key={c.date}>
+                  <span>{c.date}</span>
+                  <span>
+                    共 {c.totalHours}h，超 {c.over}h
+                  </span>
+                </li>
+              ))}
+              {pending.conflict.conflicts.length > 10 && (
+                <li>
+                  <span>…</span>
+                  <span>还有 {pending.conflict.conflicts.length - 10} 天</span>
+                </li>
+              )}
+            </ul>
+            <div className="conflict-actions">
+              <button type="button" className="fit" onClick={confirmFitToBudget} disabled={loading}>
+                按每天的余量排
+              </button>
+              <button type="button" className="go" onClick={confirmDespiteConflict} disabled={loading}>
+                知道了，照样建
+              </button>
+              <button type="button" className="cancel" onClick={cancelPending} disabled={loading}>
+                取消
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!pending && (
+          <button className="primary" type="submit" disabled={loading}>
+            {loading ? '生成中…' : '生成计划'}
+          </button>
+        )}
 
         {error && (
           <div className="error-inline">
             {error}
             {canRetry && (
-              <button type="button" className="retry" onClick={runGenerate} disabled={loading}>
+              <button type="button" className="retry" onClick={() => runGenerate()} disabled={loading}>
                 重试
               </button>
             )}

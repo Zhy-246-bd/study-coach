@@ -4,6 +4,8 @@ import { getCurrentUser } from '@/lib/auth';
 import { getShowTask } from '@/lib/buddy-chat';
 import SettingsClient from './settings-client';
 import PrivacyToggle from './privacy-toggle';
+import BudgetSetting from './budget-setting';
+import { getDailyBudget } from '@/lib/budget';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,6 +14,7 @@ export default async function SettingsPage() {
   if (!user) redirect('/login');
 
   const showTask = await getShowTask(user.id);
+  const budget = await getDailyBudget(user.id).catch(() => 3);
 
   return (
     <div className="wrap">
@@ -29,6 +32,8 @@ export default async function SettingsPage() {
       </div>
 
       <div className="card" style={{ marginTop: 12 }}>
+        <BudgetSetting initial={budget} />
+      </div>`r`n`r`n      <div className="card" style={{ marginTop: 12 }}>
         <p className="setting-label">隐私</p>
         <PrivacyToggle initial={showTask} />
       </div>

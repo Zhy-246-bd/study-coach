@@ -1,4 +1,4 @@
-﻿import { getPlan, updatePlan, deleteCheckinsFrom } from '@/lib/repo';
+import { getPlan, updatePlan, getCheckins, getHourEditsForUser } from '@/lib/repo';
 import { applyScaleLoad, clampFactor } from '@/lib/apply';
 import { todayISO } from '@/lib/report';
 import { parseDate, fmtDate, addDays } from '@/lib/dates';
@@ -23,9 +23,6 @@ export async function POST(request, { params }) {
 
     const currentLoad = Number(record.plan.load_factor) || 1;
 
-    // 两种调用方式：
-    //   load  = 目标负荷绝对值（0.5–1.3），推荐
-    //   factor = 在现有基础上再乘（旧接口，周报建议用）
     const rawLoad = Number(body.load);
     const rawFactor = Number(body.factor);
     if (!Number.isFinite(rawLoad) && !Number.isFinite(rawFactor)) {
@@ -46,22 +43,44 @@ export async function POST(request, { params }) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate)) throw new Error('fromDate 格式应为 YYYY-MM-DD');
     if (fromDate > endDate) throw new Error('计划已经结束，没有需要重排的日子');
 
-    const updated = applyScaleLoad(record.plan, fromDate, factor);
-    await updatePlan(user.id, id, updated);
-    await deleteCheckinsFrom(id, fromDate);
+    // 读出所有打卡状态与用户手动改过的时长。
+    // 以前这里会 deleteCheckinsFrom(fromDate)，把重排起点之后的打卡全删掉，
+    // 包括已经完成的任务——这是数据丢失。现在一条都不删。
+    const [checkins, edits] = await Promise.all([
+      getCheckins(id),
+      getHourEditsForUser(user.id),
+    ]);
 
-    const tomorrow = updated.days.find((d) => d.date === fromDate);
+    const statusOf = new Map();
+    for (const c of checkins) {
+      statusOf.set(`${c.date}#${c.task_index}`, c.status);
+    }
+
+    const editedHours = new Map();
+    for (const e of edits) {
+      if (e.goal_id !== id) continue;
+      editedHours.set(`${e.date}#${e.task_index}`, Number(e.hours));
+    }
+
+    const updated = applyScaleLoad(record.plan, fromDate, factor, {
+      statusOf,
+      editedHours,
+    });
+
+    await updatePlan(user.id, id, updated);
+
+    const first = updated.days.find((d) => d.date === fromDate);
     return Response.json({
       plan: updated,
       from_date: fromDate,
       factor,
       load: updated.load_factor,
-      tomorrow: tomorrow
-        ? { date: tomorrow.date, tasks: tomorrow.tasks.length, hours: tomorrow.used_hours }
+      kept_checkins: statusOf.size,
+      tomorrow: first
+        ? { date: first.date, tasks: first.tasks.length, hours: first.used_hours }
         : null,
     });
   } catch (err) {
     return Response.json({ error: err?.message || '重排失败' }, { status: 400 });
   }
 }
-

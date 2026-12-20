@@ -5,7 +5,10 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build && node scripts/copy-pdf-worker.mjs",
-    "start": "next start"
+    "start": "next start",
+    "test": "node test/scheduler.test.mjs && node test/api.test.mjs",
+    "test:unit": "node test/scheduler.test.mjs",
+    "test:api": "node test/api.test.mjs"
   },
   "allowScripts": {
     "@netlify/plugin-nextjs": true,

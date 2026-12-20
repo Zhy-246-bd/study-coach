@@ -21,13 +21,13 @@ function validate(data) {
   if (title.length < 2) return { ok: false, errors: ['title 至少 2 个字'] };
 
   const totalDays = Number(data.total_days);
-  const days = Number.isFinite(totalDays) ? Math.min(180, Math.max(3, Math.round(totalDays))) : 30;
+  const days = Number.isFinite(totalDays) ? Math.min(120, Math.max(1, Math.round(totalDays))) : 30;
 
   const wh = Number(data.workday_hours);
-  const workday = Number.isFinite(wh) ? Math.min(8, Math.max(0.5, Math.round(wh * 2) / 2)) : 2;
+  const workday = Number.isFinite(wh) ? Math.min(8, Math.max(0.2, Math.round(wh * 10) / 10)) : 2;
 
   const eh = Number(data.weekend_hours);
-  const weekend = Number.isFinite(eh) ? Math.min(8, Math.max(0.5, Math.round(eh * 2) / 2)) : workday + 1;
+  const weekend = Number.isFinite(eh) ? Math.min(8, Math.max(0.2, Math.round(eh * 10) / 10)) : workday + 1;
 
   const weak = Array.isArray(data.weak_points)
     ? data.weak_points.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().slice(0, 20)).slice(0, 5)
@@ -105,7 +105,7 @@ export async function POST(request) {
       const diff = Math.round(
         (parseDate(result.exam_date).getTime() - parseDate(today).getTime()) / 86400000,
       );
-      if (diff >= 3) totalDays = Math.min(180, diff);
+      if (diff >= 1) totalDays = Math.min(120, diff);
     }
 
     return Response.json({

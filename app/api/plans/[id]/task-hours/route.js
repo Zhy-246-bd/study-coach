@@ -4,14 +4,17 @@ import { getPlan, updatePlan, recordHourEdit } from '@/lib/repo';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 /**
  * 改单个任务的预估时长。
  *
- * 场景：模型估的时长不合实际，用户自己更清楚。
- * 改完立刻生效，之后生成或调整计划时会沿用这个值。
+ * 改完要保证三处一致：
+ *   1. 任务自己的 estimated_hours
+ *   2. 当天的 used_hours / capacity_hours
+ *   3. 计划级的 total_hours / utilization（重新算一遍）
  *
- * 请求：{ date: 'YYYY-MM-DD', taskIndex: 0, hours: 1.5 }
- * 响应：{ ok: true, task, dayTotal }
+ * 以前只改了任务和当天 capacity，计划统计还是旧的，页面上的总时长对不上。
  */
 export async function POST(request, { params }) {
   const user = await getCurrentUser();
@@ -26,54 +29,89 @@ export async function POST(request, { params }) {
     const body = await request.json();
     const { date, taskIndex } = body;
 
-    if (typeof date !== 'string' || !Number.isInteger(taskIndex)) {
-      throw new Error('date 和 taskIndex 必填');
+    if (typeof date !== 'string' || !DATE_RE.test(date)) {
+      return Response.json({ error: '日期格式应为 YYYY-MM-DD' }, { status: 400 });
+    }
+    if (!Number.isInteger(taskIndex)) {
+      return Response.json({ error: 'taskIndex 必须是整数' }, { status: 400 });
     }
 
     const hours = Number(body.hours);
-    if (!Number.isFinite(hours) || hours < 0.1 || hours > 8) {
-      throw new Error('时长要在 0.1–8 小时之间');
+    if (!Number.isFinite(hours) || hours < 0.2 || hours > 8) {
+      return Response.json({ error: '时长要在 0.2–8 小时之间' }, { status: 400 });
     }
-    // 0.1 小时的精度够了，避免 1.4999999 这种脏数据
     const rounded = Math.round(hours * 10) / 10;
 
     const plan = record.plan;
     const day = (plan.days || []).find((d) => d.date === date);
-    if (!day) throw new Error('没有这一天的安排');
+    if (!day) return Response.json({ error: `计划里没有 ${date} 这一天` }, { status: 400 });
 
     const task = (day.tasks || [])[taskIndex];
-    if (!task) throw new Error('没有这个任务');
+    if (!task) {
+      return Response.json(
+        { error: `${date} 只有 ${(day.tasks || []).length} 个任务，没有第 ${taskIndex} 个` },
+        { status: 400 },
+      );
+    }
 
-    const before = task.estimated_hours;
+    // 不能把一天改到超出可用时间
+    const others = (day.tasks || []).reduce(
+      (s, t, i) => (i === taskIndex ? s : s + (Number(t.estimated_hours) || 0)),
+      0,
+    );
+    const allowed = Math.max(0.2, (Number(day.available_hours) || 12) * 0.95);
+    if (others + rounded > allowed + 1e-6) {
+      return Response.json(
+        {
+          error:
+            `${date} 已经排了 ${Math.round(others * 10) / 10} 小时，` +
+            `这天总共只有 ${day.available_hours} 小时，改不到 ${rounded} 小时。`,
+        },
+        { status: 400 },
+      );
+    }
+
+    const before = Number(task.estimated_hours) || 0;
     task.estimated_hours = rounded;
 
-    // 当天的容量跟着变，否则"今天该学多久"会和任务对不上
-    const dayTotal = Math.round(
-      day.tasks.reduce((s, t) => s + (Number(t.estimated_hours) || 0), 0) * 10,
+    // 当天统计跟着变
+    day.used_hours = Math.round(
+      (day.tasks || []).reduce((s, t) => s + (Number(t.estimated_hours) || 0), 0) * 10,
     ) / 10;
-    day.capacity_hours = dayTotal;
+    day.capacity_hours = day.used_hours;
+
+    // 计划级统计重算，保证和任务对得上
+    const allHours = (plan.days || []).reduce(
+      (s, d) => s + (Number(d.used_hours) || 0),
+      0,
+    );
+    const totalCapacity = (plan.days || [])
+      .filter((d) => !d.disabled)
+      .reduce((s, d) => s + (Number(d.available_hours) || 0) * 0.95, 0);
+
+    if (plan.stats) {
+      plan.stats.total_hours = Math.round(allHours * 10) / 10;
+      plan.stats.total_capacity = Math.round(totalCapacity * 10) / 10;
+      plan.stats.utilization =
+        totalCapacity > 0 ? Math.round((allHours / totalCapacity) * 100) : 0;
+    }
 
     await updatePlan(user.id, id, plan);
 
-    // 留一条偏好证据：用户认为这类任务该是多久
+    // 留一条偏好证据
     await recordHourEdit({
       goalId: id,
       date,
       taskIndex,
-      beforeHours: Number(before) || null,
+      beforeHours: before,
       hours: rounded,
     });
 
     return Response.json({
       ok: true,
-      task: {
-        date,
-        index: taskIndex,
-        content: task.content,
-        hours: rounded,
-        before,
-      },
-      dayTotal,
+      task: { date, index: taskIndex, content: task.content, hours: rounded, before },
+      dayTotal: day.used_hours,
+      planTotal: plan.stats?.total_hours ?? null,
     });
   } catch (err) {
     return Response.json({ error: err?.message || '改不了这个任务的时长' }, { status: 400 });

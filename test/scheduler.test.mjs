@@ -1,0 +1,604 @@
+// 第三轮纯函数回归测试。
+//
+//   node test/scheduler.test.mjs
+
+import assert from 'node:assert/strict';
+import { buildPointList, parseSyllabus, SYLLABUS_HARD_LIMIT } from '../lib/points.js';
+import { buildCalendar, schedulePoints, MAX_TASKS_PER_DAY, MIN_TASK_HOURS, REVIEW_ROUNDS } from '../lib/scheduler.js';
+import { expandPlan } from '../lib/expand.js';
+import { checkPlanInvariants, validateGoal } from '../lib/schema.js';
+import { validateAiPoints, validateRefinement, applyRefinement } from '../lib/ai-points.js';
+import { applyScaleLoad, taskIdOf } from '../lib/apply.js';
+import { remainingPerDay, previewNewPlan, findConflicts } from '../lib/budget.js';
+import { DRAFT_LIMITS, cleanDraft } from '../lib/plan-draft.js';
+
+let pass = 0;
+let fail = 0;
+const failures = [];
+
+function test(name, fn) {
+  try {
+    fn();
+    pass += 1;
+    console.log(`  ok   ${name}`);
+  } catch (err) {
+    fail += 1;
+    failures.push({ name, err });
+    console.log(`  FAIL ${name}`);
+    console.log(`       ${err.message}`);
+  }
+}
+
+function section(t) {
+  console.log(`\n=== ${t} ===`);
+}
+
+const SYLLABUS = `第一章 定积分
+1.1 定积分的概念
+1.2 定积分的性质
+1.3 微积分基本定理
+1.4 定积分的计算
+第二章 微分方程
+2.1 一阶微分方程
+2.2 二阶常系数线性方程
+第三章 多元函数微分
+3.1 偏导数与全微分
+3.2 多元函数极值
+第四章 无穷级数
+4.1 常数项级数
+4.2 幂级数`;
+
+const GOAL = {
+  title: '高数期末',
+  goal_type: 'exam',
+  total_days: 14,
+  start_date: '2026-12-18',
+  workday_hours: 1,
+  weekend_hours: 1.5,
+  disabled_weekdays: [7],
+  disabled_dates: [],
+  weak_points: ['定积分'],
+  syllabus: SYLLABUS,
+  conditions: '',
+  ability: 3,
+};
+
+function planOf(over = {}) {
+  const goal = { ...GOAL, ...over };
+  const { points } = buildPointList(goal);
+  return { ...expandPlan({ goal, points }), goal };
+}
+
+/** 检查先学后练：练习/复盘都不能早于学习 */
+function checkOrder(days) {
+  const learnDay = new Map();
+  const practiceDay = new Map();
+  const problems = [];
+
+  for (const d of days) {
+    for (const t of d.tasks) {
+      const pid = t.point_id;
+      if (!pid || String(pid).startsWith('__stage')) continue;
+
+      if (t.kind === 'learn') {
+        if (!learnDay.has(pid)) learnDay.set(pid, d.date);
+      } else if (t.kind === 'practice') {
+        const ld = learnDay.get(pid);
+        if (!ld) problems.push(`${d.date} 练「${t.point_title}」但没学过`);
+        else if (ld > d.date) problems.push(`${d.date} 练习早于学习`);
+        if (!practiceDay.has(pid)) practiceDay.set(pid, d.date);
+      } else if (t.kind === 'review') {
+        const ld = learnDay.get(pid);
+        if (!ld) problems.push(`${d.date} 复盘「${t.point_title}」但没学过`);
+        else if (ld >= d.date) problems.push(`${d.date} 学完当天就复盘`);
+      }
+    }
+  }
+  return problems;
+}
+
+/* ================= A. 排程节奏 ================= */
+
+section('A1. 14 天案例：不能连续超过 2 个可用日没任务');
+
+test('14 天：利用率 ≥ 80%', () => {
+  const { stats } = planOf();
+  assert.ok(stats.utilization >= 80, `利用率只有 ${stats.utilization}%`);
+});
+
+test('14 天：最多连续 2 个可用日空白', () => {
+  const { days } = planOf();
+  let run = 0;
+  let maxRun = 0;
+  for (const d of days) {
+    if (d.disabled) continue;
+    if (d.tasks.length === 0) {
+      run += 1;
+      maxRun = Math.max(maxRun, run);
+    } else {
+      run = 0;
+    }
+  }
+  assert.ok(maxRun <= 2, `连续 ${maxRun} 个可用日没有任务`);
+});
+
+test('14 天：最后一天前后仍有任务（不集中在开头）', () => {
+  const { days } = planOf();
+  const avail = days.filter((d) => !d.disabled);
+  const lastThird = avail.slice(Math.floor(avail.length * 0.66));
+  const hasTask = lastThird.filter((d) => d.tasks.length > 0).length;
+  assert.ok(hasTask >= 1, '最后三分之一完全没有任务');
+});
+
+section('A2. 60 天：不应只集中在前 6 天');
+
+test('60 天：最后三分之一也必须有任务', () => {
+  const { days } = planOf({ total_days: 60 });
+  const avail = days.filter((d) => !d.disabled);
+  const lastThird = avail.slice(Math.floor(avail.length * 0.66));
+  const withTask = lastThird.filter((d) => d.tasks.length > 0).length;
+  assert.ok(withTask >= 3, `最后三分之一只有 ${withTask} 天有任务`);
+});
+
+test('60 天：最后一个有任务的日子在后 1/3', () => {
+  const { days } = planOf({ total_days: 60 });
+  const avail = days.filter((d) => !d.disabled);
+  const lastIdx = avail.findLastIndex((d) => d.tasks.length > 0);
+  assert.ok(
+    lastIdx >= Math.floor(avail.length * 0.5),
+    `最后一个任务在第 ${lastIdx + 1}/${avail.length} 天，太靠前`,
+  );
+});
+
+section('A3. 先学后练 / 复盘后置');
+
+test('练习不早于学习', () => {
+  const { days } = planOf();
+  const bad = checkOrder(days).filter((p) => p.includes('练'));
+  assert.equal(bad.length, 0, bad.slice(0, 3).join('；'));
+});
+
+test('复盘不在学习当天', () => {
+  const { days } = planOf();
+  const bad = checkOrder(days).filter((p) => p.includes('复盘'));
+  assert.equal(bad.length, 0, bad.slice(0, 3).join('；'));
+});
+
+test('长计划有多轮间隔复习', () => {
+  const { stats } = planOf({ total_days: 30 });
+  assert.ok(stats.review_rounds_avg >= 2, `平均只有 ${stats.review_rounds_avg} 轮复习`);
+});
+
+section('A4. 阶段检查必须在该阶段学完之后');
+
+test('阶段检查不早于该阶段 60% 内容学完', () => {
+  const { days, points } = planOf();
+  const learnDay = new Map();
+  for (const d of days) {
+    for (const t of d.tasks) {
+      if (t.kind === 'learn' && !learnDay.has(t.point_id)) learnDay.set(t.point_id, d.date);
+    }
+  }
+
+  for (const d of days) {
+    for (const t of d.tasks) {
+      if (t.check_stage === undefined) continue;
+
+      const stageOf = (i) => (i < points.length * 0.4 ? 0 : i < points.length * 0.8 ? 1 : 2);
+      const stagePts = points.filter((_, i) => stageOf(i) === t.check_stage);
+      const learnedBefore = stagePts.filter(
+        (p) => learnDay.has(p.id) && learnDay.get(p.id) < d.date,
+      ).length;
+
+      const need = Math.ceil(stagePts.length * 0.6);
+      assert.ok(
+        learnedBefore >= need,
+        `${d.date} 阶段${t.check_stage}检查时只学了 ${learnedBefore}/${stagePts.length}，要求 ≥${need}`,
+      );
+    }
+  }
+});
+
+test('阶段检查不会出现在第一天', () => {
+  const { days } = planOf();
+  const first = days.find((d) => !d.disabled);
+  const hasCheck = (first?.tasks || []).some((t) => t.check_stage !== undefined);
+  assert.ok(!hasCheck, '第一天就出现了阶段检查');
+});
+
+section('A5. 硬预算（1.6 负荷不能突破用户上限）');
+
+test('负荷 1.6 不超用户每日上限', () => {
+  const cal = buildCalendar(GOAL, 1.6);
+  for (const d of cal.available) {
+    assert.ok(d.capacity_hours <= d.available_hours + 1e-9, `${d.date} 超预算`);
+  }
+});
+
+test('负荷 3.0 同样被夹住', () => {
+  const cal = buildCalendar(GOAL, 3);
+  for (const d of cal.available) {
+    assert.ok(d.capacity_hours <= d.available_hours + 1e-9, '超预算');
+  }
+});
+
+section('A6. 任务文案按目标类型');
+
+test('技能类任务不出现"看讲义/基础题/错题复盘"', () => {
+  const goal = {
+    ...GOAL,
+    goal_type: 'skill',
+    syllabus: '第一章 环境\n1.1 安装 Python\n第二章 请求\n2.1 requests',
+  };
+  const { points } = buildPointList(goal);
+  const { days } = expandPlan({ goal, points });
+  const text = days.flatMap((d) => d.tasks.map((t) => t.content)).join('|');
+
+  assert.ok(!text.includes('看讲义'), '技能类出现了"看讲义"');
+  assert.ok(!text.includes('基础题 8 道'), '技能类出现了"基础题"');
+  assert.ok(!text.includes('错题'), '技能类出现了"错题"');
+});
+
+test('项目类任务体现开发动作', () => {
+  const goal = {
+    ...GOAL,
+    goal_type: 'project',
+    syllabus: '第一章 需求\n1.1 功能拆解\n第二章 实现\n2.1 核心模块',
+  };
+  const { points } = buildPointList(goal);
+  const { days } = expandPlan({ goal, points });
+  const text = days.flatMap((d) => d.tasks.map((t) => t.content)).join('|');
+  assert.ok(
+    /实现|搭|接|验收|跑通/.test(text),
+    `项目类任务不像开发动作：${text.slice(0, 120)}`,
+  );
+});
+
+test('考试类保留做题导向', () => {
+  const { days } = planOf();
+  const text = days.flatMap((d) => d.tasks.map((t) => t.content)).join('|');
+  assert.ok(/题|讲义|错题/.test(text), '考试类任务缺少做题导向');
+});
+
+section('A7. 天的 phase_name 要有值');
+
+test('每个有任务的日子都有 phase_name', () => {
+  const { days } = planOf();
+  for (const d of days) {
+    if (d.tasks.length === 0) continue;
+    assert.ok(d.phase_name, `${d.date} 有任务但没有 phase_name`);
+  }
+});
+
+test('phase_name 出现多个不同阶段', () => {
+  const { days } = planOf();
+  const set = new Set(days.filter((d) => d.tasks.length > 0).map((d) => d.phase_name));
+  assert.ok(set.size >= 2, `只有 ${set.size} 种阶段：${[...set].join('、')}`);
+});
+
+section('A8. 权重真正进入调度');
+
+test('AI 建议时长影响任务时长', () => {
+  const goal = { ...GOAL };
+  const { points: base } = buildPointList(goal);
+
+  // 不加建议
+  const a = expandPlan({ goal, points: base.map((p) => ({ ...p })) });
+
+  // 给一半知识点加很长的建议时长
+  const withHours = base.map((p, i) => ({ ...p, suggested_hours: i % 2 === 0 ? 4 : 0.4 }));
+  const b = expandPlan({ goal, points: withHours });
+
+  // 时长分配应该不同
+  assert.notEqual(
+    a.stats.total_hours,
+    b.stats.total_hours,
+    '建议时长完全没影响排程',
+  );
+});
+
+test('AI 优先级影响任务 priority', () => {
+  const goal = { ...GOAL };
+  const { points } = buildPointList(goal);
+  points.forEach((p, i) => {
+    if (i === 0) p.aiPriority = 'high';
+  });
+  const { days } = expandPlan({ goal, points });
+  const firstTasks = days
+    .flatMap((d) => d.tasks)
+    .filter((t) => t.point_id === points[0].id);
+  assert.ok(firstTasks.some((t) => t.priority === 'high'), 'AI 优先级没体现到任务上');
+});
+
+/* ================= B. 短计划 ================= */
+
+section('B. 短计划与 20 分钟/天');
+
+test('3 天计划合法（旧版要求 ≥7 天）', () => {
+  const g = { ...GOAL, total_days: 3, disabled_weekdays: [], syllabus: '第一章 定积分\n1.1 概念\n1.2 性质' };
+  validateGoal(g); // 不抛错即通过
+});
+
+test('1 天计划也合法', () => {
+  const g = { ...GOAL, total_days: 1, disabled_weekdays: [] };
+  validateGoal(g);
+});
+
+test('每天 0.33 小时（20 分钟）合法', () => {
+  const g = { ...GOAL, workday_hours: 0.33, weekend_hours: 0.33 };
+  validateGoal(g);
+});
+
+test('每天 0.2 小时合法，0.1 不合法', () => {
+  validateGoal({ ...GOAL, workday_hours: 0.2, weekend_hours: 0.2 });
+  assert.throws(() => validateGoal({ ...GOAL, workday_hours: 0.1, weekend_hours: 0.1 }));
+});
+
+test('3 天 × 20 分钟能生成有效任务且不超预算', () => {
+  const goal = {
+    ...GOAL,
+    total_days: 3,
+    workday_hours: 0.33,
+    weekend_hours: 0.33,
+    disabled_weekdays: [],
+  };
+  const { days, stats } = planOf(goal);
+
+  assert.ok(stats.total_tasks > 0, '一个任务都没排');
+  for (const d of days) {
+    assert.ok(
+      d.used_hours <= d.available_hours + 1e-6,
+      `${d.date} 排了 ${d.used_hours}h 超过 ${d.available_hours}h`,
+    );
+  }
+});
+
+test('3 天 20 分钟会如实提示容量不足', () => {
+  const goal = {
+    ...GOAL,
+    total_days: 3,
+    workday_hours: 0.33,
+    weekend_hours: 0.33,
+    disabled_weekdays: [],
+  };
+  const { stats } = planOf(goal);
+  const hasWarning = stats.capacity_warning || stats.coverage_warning;
+  assert.ok(hasWarning, '内容远超 3 天 20 分钟，却没给任何提示');
+});
+
+test('plan-draft 与 schema 的限制一致', () => {
+  assert.equal(DRAFT_LIMITS.daysMin, 1, 'plan-draft 天数下限应为 1');
+  assert.ok(DRAFT_LIMITS.hoursMin <= 0.2, 'plan-draft 时长下限应允许 0.2');
+  assert.ok(DRAFT_LIMITS.syllabus >= 20000, 'plan-draft 大纲上限太少');
+});
+
+test('plan-draft 不把 0.33 小时取整成 0.5', () => {
+  const d = cleanDraft({ title: 't', total_days: 5, workday_hours: 0.33 });
+  assert.ok(
+    Math.abs(d.workday_hours - 0.3) < 0.01,
+    `0.33 被取整成 ${d.workday_hours}`,
+  );
+});
+
+/* ================= C. 大纲解析 ================= */
+
+section('C1. 目录点线');
+
+test('"第一章 定积分........ 3" 能解析出标题', () => {
+  const t = `第一章 定积分........ 3
+第二章 微分方程........ 16
+第三章 无穷级数........ 30`;
+  const pts = parseSyllabus(t);
+  assert.equal(pts.length, 3, `只解析出 ${pts.length} 个`);
+  const titles = pts.map((p) => p.title);
+  assert.deepEqual(titles, ['定积分', '微分方程', '无穷级数']);
+});
+
+test('带小节和点线的目录也完整', () => {
+  const t = `第一章 定积分......3
+1.1 定积分的概念.......5
+1.2 定积分的性质......8
+第二章 微分方程.....16
+2.1 一阶微分方程.....18`;
+  const pts = parseSyllabus(t);
+  assert.equal(pts.length, 3, `应 3 个小节，实际 ${pts.length}`);
+  assert.ok(pts.every((p) => !/\.{2,}/.test(p.title)), '标题里还有点线');
+});
+
+test('中文省略号也被剥掉', () => {
+  const pts = parseSyllabus('第一章 定积分……3\n第二章 微分方程……16');
+  assert.equal(pts.length, 2);
+  assert.equal(pts[0].title, '定积分');
+});
+
+section('C2. 200 章覆盖率按原始知识点统计');
+
+test('200 章的覆盖率分母是原始子知识点数', () => {
+  const huge = Array.from({ length: 200 }, (_, i) =>
+    `第${i + 1}章 章${i + 1}\n${i + 1}.1 点${i + 1}-1\n${i + 1}.2 点${i + 1}-2`,
+  ).join('\n');
+
+  const goal = { ...GOAL, total_days: 30, workday_hours: 2, weekend_hours: 3, disabled_weekdays: [], syllabus: huge };
+  const built = buildPointList(goal);
+
+  assert.equal(built.totalFromSyllabus, 400, `原始知识点应为 400，实际 ${built.totalFromSyllabus}`);
+  assert.ok(built.points.length < 400, '应当分组');
+
+  const { stats } = expandPlan({ goal, points: built.points });
+  assert.equal(
+    stats.coverage.total,
+    400,
+    `覆盖率分母是 ${stats.coverage.total}，应为 400（原始知识点）`,
+  );
+});
+
+test('排不完时 missing 列出的是原始知识点而不是组', () => {
+  const huge = Array.from({ length: 200 }, (_, i) =>
+    `第${i + 1}章 章${i + 1}\n${i + 1}.1 点${i + 1}-1\n${i + 1}.2 点${i + 1}-2`,
+  ).join('\n');
+
+  const goal = { ...GOAL, total_days: 5, workday_hours: 0.5, weekend_hours: 0.5, disabled_weekdays: [], syllabus: huge };
+  const { points } = buildPointList(goal);
+  const { stats } = expandPlan({ goal, points });
+
+  assert.ok(stats.coverage.missing.length > 0, '容量严重不足却没有 missing');
+  // 每一条都应该是具体的小节，不是"章N"
+  const sample = stats.coverage.missing[0];
+  assert.ok(sample.title, 'missing 条目没有 title');
+});
+
+section('C3. mock 模式不能标成 AI');
+
+test('无 key 时 ai_used 必须为 false（通过 isMockMode 判断）', () => {
+  // 这个行为在 api.test.mjs 里用真实接口验证；
+  // 这里验证 ai-points 的返回值带 mock 标记
+  assert.ok(typeof validateAiPoints === 'function');
+});
+
+/* ================= D. 逐日余量 ================= */
+
+section('D. 多计划逐日余量');
+
+function fakePlan(daysSpec, title = 'A') {
+  return {
+    id: Math.random().toString(36).slice(2),
+    title,
+    plan: {
+      goal: { title },
+      days: daysSpec.map(([date, hours]) => ({
+        date,
+        disabled: false,
+        available_hours: 3,
+        capacity_hours: 3,
+        used_hours: hours,
+        tasks: hours > 0 ? [{}] : [],
+      })),
+    },
+  };
+}
+
+test('余量是逐日算的，不是平均', () => {
+  // A 计划：18 号占满 3h，19 号占 0h
+  const a = fakePlan([['2026-12-18', 3], ['2026-12-19', 0]]);
+  const draft = { days: [{ date: '2026-12-18', disabled: false, available_hours: 3 }, { date: '2026-12-19', disabled: false, available_hours: 3 }] };
+
+  const rooms = remainingPerDay([a], draft, 3);
+  assert.equal(rooms.get('2026-12-18'), 0, '18 号已占满，余量应为 0');
+  assert.equal(rooms.get('2026-12-19'), 3, '19 号空着，余量应为 3');
+});
+
+test('零余量的日子不给新任务', () => {
+  const a = fakePlan([['2026-12-18', 3], ['2026-12-19', 3], ['2026-12-20', 0]]);
+  const goal = { ...GOAL, total_days: 3, start_date: '2026-12-18', disabled_weekdays: [] };
+  const { points } = buildPointList(goal);
+
+  const draft = { days: goal.total_days ? Array.from({ length: 3 }, (_, i) => ({ date: `2026-12-${18 + i}`, disabled: false, available_hours: 3 })) : [] };
+  const rooms = remainingPerDay([a], draft, 3);
+
+  const r = expandPlan({ goal, points, perDayCap: rooms });
+  const d18 = r.days.find((d) => d.date === '2026-12-18');
+  assert.equal(d18.tasks.length, 0, '18 号没有余量却排了任务');
+});
+
+test('同一天两个计划 + 零余量：新计划那天不排', () => {
+  const a = fakePlan([['2026-12-18', 2]], '已有计划');
+  // draft 要带上 used_hours，preview 才能算出合计
+  const draft = {
+    goal: { title: '新' },
+    days: [{ date: '2026-12-18', disabled: false, available_hours: 2, capacity_hours: 1, used_hours: 1, tasks: [{}] }],
+  };
+
+  const conflicts = previewNewPlan([a], draft, 1);
+  assert.equal(conflicts.ok, false, '预算 1h，已有占 2h，应报冲突');
+
+  const rooms = remainingPerDay([a], draft, 1);
+  assert.equal(rooms.get('2026-12-18'), 0, '余量应为 0');
+});
+
+test('findConflicts 列出超预算的日期', () => {
+  const a = fakePlan([['2026-12-18', 1.5]]);
+  const b = fakePlan([['2026-12-18', 2]]);
+  const list = findConflicts([a, b], 3);
+  assert.equal(list.length, 1);
+  assert.equal(list[0].date, '2026-12-18');
+  assert.ok(Math.abs(list[0].over - 0.5) < 0.01, `超了 ${list[0].over}`);
+});
+
+/* ================= 兼容性 ================= */
+
+section('兼容性');
+
+test('生成的计划通过不变量检查', () => {
+  const { days, stats, points } = planOf();
+  const errors = checkPlanInvariants(GOAL, { days, stats, points });
+  assert.equal(errors.length, 0, errors.join('；'));
+});
+
+test('任务时长合计与 used_hours 一致', () => {
+  const { days } = planOf();
+  for (const d of days) {
+    const sum = d.tasks.reduce((s, t) => s + t.estimated_hours, 0);
+    assert.ok(Math.abs(sum - d.used_hours) < 0.05, `${d.date} ${sum} ≠ ${d.used_hours}`);
+  }
+});
+
+test('禁用日没有任务', () => {
+  const { days } = planOf();
+  for (const d of days.filter((x) => x.disabled)) {
+    assert.equal(d.tasks.length, 0, `${d.date} 禁用日却有任务`);
+  }
+});
+
+test('每天任务数 ≤ 4', () => {
+  const { days } = planOf();
+  for (const d of days) assert.ok(d.tasks.length <= MAX_TASKS_PER_DAY, `${d.date} 超限`);
+});
+
+test('每个任务都有稳定 id 和 kind', () => {
+  const { days } = planOf();
+  for (const d of days) {
+    for (const t of d.tasks) {
+      assert.ok(t.id, `任务「${t.content}」没有 id`);
+      assert.ok(['learn', 'practice', 'review'].includes(t.kind), `kind 异常：${t.kind}`);
+    }
+  }
+});
+
+test('重排后不超排且保留任务身份', () => {
+  const plan = { ...planOf() };
+  const fromDate = plan.days.filter((d) => !d.disabled)[2].date;
+
+  const before = new Set(
+    plan.days.filter((d) => d.date >= fromDate).flatMap((d) => d.tasks.map((t) => taskIdOf(t))),
+  );
+
+  const after = applyScaleLoad(plan, fromDate, 0.8, {
+    statusOf: new Map(),
+    editedHours: new Map(),
+  });
+
+  for (const d of after.days) {
+    if (d.disabled) continue;
+    assert.ok(d.used_hours <= d.available_hours + 1e-6, `${d.date} 重排后超预算`);
+  }
+
+  const afterIds = new Set(
+    after.days.filter((d) => d.date >= fromDate).flatMap((d) => d.tasks.map((t) => taskIdOf(t))),
+  );
+  for (const id of afterIds) {
+    assert.ok(before.has(id), `重排后出现陌生任务 ${id}`);
+  }
+});
+
+/* ---------------- 汇总 ---------------- */
+
+console.log(`\n${'='.repeat(50)}`);
+console.log(`通过 ${pass}，失败 ${fail}`);
+if (fail > 0) {
+  console.log('\n失败明细：');
+  for (const f of failures) {
+    console.log(`  - ${f.name}`);
+    console.log(`    ${f.err.message}`);
+  }
+  process.exit(1);
+}

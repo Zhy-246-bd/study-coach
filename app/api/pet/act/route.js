@@ -1,5 +1,5 @@
 import { getCurrentUser } from '@/lib/auth';
-import { getPlan, updatePlan, deleteCheckinsFrom, savePlan } from '@/lib/repo';
+import { getPlan, updatePlan, deleteCheckinsFrom, savePlan, getCheckins, getHourEditsForUser } from '@/lib/repo';
 import { applyScaleLoad, clampFactor } from '@/lib/apply';
 import { generatePlan } from '@/lib/generate';
 import { todayISO } from '@/lib/today';
@@ -37,9 +37,21 @@ export async function POST(request) {
       );
 
       const factor = targetHours / current;
-      const updated = applyScaleLoad(record.plan, from, factor);
+
+      // 读出打卡状态与手动时长，传入重排，避免丢失已完成的记录
+      const [checkins, edits] = await Promise.all([
+        getCheckins(planId),
+        getHourEditsForUser(user.id),
+      ]);
+      const statusOf = new Map();
+      for (const c of checkins) statusOf.set(`${c.date}#${c.task_index}`, c.status);
+      const editedHours = new Map();
+      for (const e of edits) {
+        if (e.goal_id === planId) editedHours.set(`${e.date}#${e.task_index}`, Number(e.hours));
+      }
+
+      const updated = applyScaleLoad(record.plan, from, factor, { statusOf, editedHours });
       await updatePlan(user.id, planId, updated);
-      await deleteCheckinsFrom(planId, from);
 
       const after = planDailyHours(updated, from);
       const tomorrow = updated.days.find((d) => d.date === from);
