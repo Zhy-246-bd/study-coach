@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { postJSON } from '@/lib/fetcher';
-import { Ambience, SOUNDS } from '@/lib/ambience';
+import { TRACKS, getAudio, stopMusic } from '@/lib/music';
 
 /**
  * 专注页：一个干净的自习空间。
@@ -33,12 +33,12 @@ export default function FocusClient({ initialSession, todayMinutes: initToday, r
   const [remaining] = useState(initRemaining || 0);
   const [now, setNow] = useState(new Date());
   const [bg, setBg] = useState('dawn');
-  const [sound, setSound] = useState('');
   const [summary, setSummary] = useState(null);
   const [mates, setMates] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const amb = useRef(null);
+  /** 当前播放的曲目 key，空表示没放 */
+  const [track, setTrack] = useState('');
 
   // 时钟
   useEffect(() => {
@@ -46,12 +46,12 @@ export default function FocusClient({ initialSession, todayMinutes: initToday, r
     return () => clearInterval(t);
   }, []);
 
-  // 音频引擎的生命周期跟着页面走
+  // 音频引擎换成了 <audio>，进页面先把上一次的停掉
   useEffect(() => {
-    amb.current = new Ambience();
+    const a = getAudio();
+    if (a) a.pause();
     return () => {
-      amb.current?.destroy();
-      amb.current = null;
+      // 离开页面不停——用户可能只是想切个页面看看
     };
   }, []);
 
@@ -66,19 +66,23 @@ export default function FocusClient({ initialSession, todayMinutes: initToday, r
     localStorage.setItem('focus-bg', key);
   }
 
-  function chooseSound(key) {
-    if (!amb.current) return;
-    if (sound === key) {
-      amb.current.stop();
-      setSound('');
-    } else {
-      try {
-        amb.current.play(key);
-        setSound(key);
-      } catch (err) {
-        setError(err.message);
-      }
+  /** 点一下播放，再点一下停止 */
+  function chooseTrack(t) {
+    const a = getAudio();
+    if (!a) return;
+
+    if (track === t.key) {
+      a.pause();
+      setTrack('');
+      return;
     }
+
+    a.src = t.file;
+    a.play()
+      .then(() => setTrack(t.key))
+      .catch((err) => {
+        setError(err?.message?.includes('play') ? '浏览器拦住了自动播放，再点一次' : '这首放不出来');
+      });
   }
 
   const loadMates = useCallback(async () => {
@@ -131,8 +135,8 @@ export default function FocusClient({ initialSession, todayMinutes: initToday, r
     setError('');
     try {
       const res = await postJSON('/api/study-session', { action: 'end' });
-      amb.current?.stop();
-      setSound('');
+      stopMusic();
+      setTrack('');
       setSession(null);
       setToday(res.todayMinutes || 0);
       if (res.summary) setSummary(res.summary);
@@ -223,24 +227,19 @@ export default function FocusClient({ initialSession, todayMinutes: initToday, r
         </div>
 
         <div className="focus-sounds">
-          {SOUNDS.map((s) => (
+          {TRACKS.map((t) => (
             <button
               type="button"
-              key={s.key}
-              className={`fs-chip ${sound === s.key ? 'on' : ''}`}
-              onClick={() => chooseSound(s.key)}
+              key={t.key}
+              className={track === t.key ? 'fs-chip on' : 'fs-chip'}
+              onClick={() => chooseTrack(t)}
+              title={t.hint}
             >
-              {s.label}
+              {t.name}
             </button>
           ))}
         </div>
       </footer>
-
-      {error && (
-        <div className="study-toast err" onClick={() => setError('')}>
-          {error}
-        </div>
-      )}
 
       {summary && (
         <div className="sheet-mask" onClick={() => setSummary(null)} role="presentation">
