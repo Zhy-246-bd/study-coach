@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { requestJSON } from '@/lib/fetcher';
 import { compressImage } from '@/lib/compress-image';
 import Avatar from '@/app/components/avatar';
@@ -121,55 +121,61 @@ function Composer({ onClose, onPosted }) {
   );
 }
 
-/** 全屏看某人的动态 */
+/**
+ * 全屏看某人的动态 —— 按抖音日常的版式：
+ *   顶部一条细进度（几条动态就几段）
+ *   左上是小头像 + 名字 + 相对时间
+ *   图片铺满整个屏幕，文字叠在左下角
+ *   底部左侧是观看人数，右侧是删除（自己的动态才有）
+ *   点右侧三分之一区域翻到下一条，点左侧退回去
+ */
 function Viewer({ person, onClose, onDelete, isSelf }) {
   const [idx, setIdx] = useState(0);
   const list = person.moments || [];
   const m = list[Math.min(idx, list.length - 1)];
 
+  useEffect(() => {
+    if (!m || isSelf) return;
+    // 停留超过 1 秒才算看过，划过去不算
+    const timer = setTimeout(() => {
+      fetch('/api/moments/view', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: [m.id] }),
+      }).catch(() => {});
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [m?.id, isSelf]);
+
   if (!m) return null;
 
-  return (
-    <div className="viewer-mask" onClick={onClose} role="presentation">
-      <div className="viewer" onClick={(e) => e.stopPropagation()}>
-        <div className="viewer-head">
-          <Avatar name={person.name} src={person.avatar} size={34} />
-          <span className="viewer-name">{isSelf ? '我' : person.name}</span>
-          <span className="viewer-left">{leftText(m.hoursLeft)}</span>
-          <button type="button" className="viewer-close" onClick={onClose}>
-            ×
-          </button>
-        </div>
+  const goNext = () => setIdx((i) => Math.min(list.length - 1, i + 1));
+  const goPrev = () => setIdx((i) => Math.max(0, i - 1));
 
-        {/* 进度条：几条动态就几段 */}
-        <div className="viewer-bars">
+  return (
+    <div className="dy-viewer">
+      {/* 背景：有图用图虚化铺底，没图用深色 */}
+      {m.image && (
+        <div className="dy-bg" style={{ backgroundImage: `url(${m.image})` }} aria-hidden />
+      )}
+
+      <div className="dy-top">
+        <div className="dy-bars">
           {list.map((x, i) => (
-            <span className={`vb ${i <= idx ? 'on' : ''}`} key={x.id} />
+            <span className={`dy-vb ${i <= idx ? 'on' : ''}`} key={x.id} />
           ))}
         </div>
 
-        <div className="viewer-body">
-          {m.image && <img className="viewer-img" src={m.image} alt="" />}
-          {m.text && <p className="viewer-text">{m.text}</p>}
-        </div>
-
-        <div className="viewer-foot">
-          <div className="viewer-nav">
-            {idx > 0 && (
-              <button type="button" onClick={() => setIdx((i) => i - 1)}>
-                ← 上一条
-              </button>
-            )}
-            {idx < list.length - 1 && (
-              <button type="button" onClick={() => setIdx((i) => i + 1)}>
-                下一条 →
-              </button>
-            )}
+        <div className="dy-head">
+          <Avatar name={person.name} src={person.avatar} size={38} />
+          <div className="dy-head-text">
+            <span className="dy-name">{isSelf ? '我' : person.name}</span>
+            <span className="dy-when">{leftText(m.hoursLeft)}</span>
           </div>
           {isSelf && (
             <button
               type="button"
-              className="viewer-del"
+              className="dy-del"
               onClick={async () => {
                 await onDelete(m.id);
                 setIdx(0);
@@ -178,12 +184,47 @@ function Viewer({ person, onClose, onDelete, isSelf }) {
               删除
             </button>
           )}
+          <button type="button" className="dy-close" onClick={onClose} aria-label="关闭">
+            ×
+          </button>
+        </div>
+      </div>
+
+      {/* 左右点击区：左退右进 */}
+      <button type="button" className="dy-hit left" onClick={goPrev} aria-label="上一条" />
+      <button type="button" className="dy-hit right" onClick={goNext} aria-label="下一条" />
+
+      <div className="dy-main">
+        {m.image
+          ? <img className="dy-img" src={m.image} alt="" />
+          : <p className="dy-text-big">{m.text}</p>}
+      </div>
+
+      <div className="dy-bottom">
+        {m.image && m.text && <p className="dy-caption">{m.text}</p>}
+
+        <div className="dy-foot">
+          <div className="dy-views">
+            {m.viewers && m.viewers.length > 0 ? (
+              <>
+                <span className="dy-viewers">
+                  {m.viewers.slice(0, 3).map((v) => (
+                    <Avatar key={v.id} name={v.nickname || '?'} src={v.avatar} size={20} />
+                  ))}
+                </span>
+                <span className="dy-viewcount">{m.views || m.viewers.length} 人看过</span>
+              </>
+            ) : (
+              <span className="dy-viewcount">还没人看过</span>
+            )}
+          </div>
+
+
         </div>
       </div>
     </div>
   );
 }
-
 export default function MomentsClient({ me, buddies }) {
   const [mine, setMine] = useState(me.moments || []);
   const [composing, setComposing] = useState(false);

@@ -4104,3 +4104,164 @@ button.primary {
 /* 没数据时，日常区块收窄，只留加号那一行 */
 .moments-card:has(.moments-empty) { padding-bottom: 12px; }
 .mp-ring { width: 56px; height: 56px; }
+/* ================= 全屏看动态（抖音日常版式） ================= */
+.dy-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: #000;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* 有图时把图虚化铺满做背景，边缘不发黑 */
+.dy-bg {
+  position: absolute;
+  inset: -40px;
+  background-size: cover;
+  background-position: center;
+  filter: blur(38px) brightness(0.45) saturate(1.2);
+  transform: scale(1.15);
+  z-index: 0;
+}
+
+.dy-top {
+  position: relative;
+  z-index: 3;
+  padding: max(12px, env(safe-area-inset-top)) 14px 0;
+}
+
+/* 顶部多段进度：几条动态就几段 */
+.dy-bars { display: flex; gap: 3px; margin-bottom: 12px; }
+.dy-vb {
+  flex: 1;
+  height: 2.5px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.28);
+}
+.dy-vb.on { background: #fff; }
+
+.dy-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.dy-head-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dy-name {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+.dy-when {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.72);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+.dy-close {
+  margin-left: auto;
+  border: none;
+  background: transparent;
+  color: #fff;
+  font-size: 30px;
+  line-height: 1;
+  padding: 0 4px;
+  cursor: pointer;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+/* 左右点击区：各占三分之一，中间留给内容 */
+.dy-hit {
+  position: absolute;
+  top: 90px;
+  bottom: 150px;
+  width: 34%;
+  z-index: 2;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.dy-hit.left { left: 0; }
+.dy-hit.right { right: 0; }
+
+/* 内容区：图片按原比例铺满，文字直接大字居中 */
+.dy-main {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  overflow: hidden;
+}
+/* 和抖音一样：图片居中裁切铺满整个屏幕，而不是留白完整显示 */
+.dy-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}.dy-text-big {
+  margin: 0;
+  padding: 0 28px;
+  color: #fff;
+  font-size: 21px;
+  line-height: 1.75;
+  text-align: center;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--font-serif);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+.dy-bottom {
+  position: relative;
+  z-index: 3;
+  padding: 0 16px max(18px, env(safe-area-inset-bottom));
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.55), transparent);
+}
+
+/* 文字说明叠在左下角，像抖音 */
+.dy-caption {
+  margin: 0 0 14px;
+  color: #fff;
+  font-size: 14.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+
+.dy-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dy-views { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* 看过的人的头像叠在一起 */
+.dy-viewers { display: inline-flex; }
+.dy-viewers > * {
+  margin-right: -7px;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+}
+.dy-viewcount {
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+.dy-del {
+  border: none;
+  background: transparent;
+  color: rgba(255, 150, 130, 0.95);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  padding: 6px 2px;
+  flex: none;
+}
