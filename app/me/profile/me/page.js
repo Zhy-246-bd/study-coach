@@ -113,7 +113,7 @@ export default async function MyProfilePage() {
           <Link className="nudge-btn" href="/me/profile">
             编辑资料
           </Link>
-          <Link className="nudge-btn solid" href="/me/moments">
+          <Link className="nudge-btn solid" href="/me/buddies">
             {moments.length > 0 ? '我的动态' : '发个动态'}
           </Link>
         </div>

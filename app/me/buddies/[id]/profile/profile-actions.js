@@ -134,7 +134,7 @@ export default function BuddyProfileActions({ buddy, week }) {
             disabled={!!busy || pokeSpent}
             onClick={() => nudge('poke')}
           >
-            👋 拍一拍
+            拍一拍
             {rest.poke !== null && rest.poke > 0 && <span className="nudge-rest">{rest.poke}</span>}
           </button>
 
@@ -144,7 +144,7 @@ export default function BuddyProfileActions({ buddy, week }) {
             disabled={!!busy || likeSpent}
             onClick={() => nudge('like')}
           >
-            👍 赞
+            赞一个
           </button>
 
           <Link className="nudge-btn solid" href={`/me/buddies/${buddy.userId}`}>

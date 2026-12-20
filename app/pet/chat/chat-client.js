@@ -90,7 +90,7 @@ export default function ChatClient() {
     setUploading(true);
     setPending(null);
     setUndo(null);
-    setMessages((m) => [...m, { role: 'user', text: `📎 ${files.map((f) => f.name).join('、')}` }]);
+    setMessages((m) => [...m, { role: 'user', text: `+ ${files.map((f) => f.name).join('、')}` }]);
 
     try {
       const fd = new FormData();
@@ -233,7 +233,7 @@ export default function ChatClient() {
           onClick={() => fileRef.current?.click()}
           disabled={busy || uploading}
         >
-          {uploading ? '正在读课件…' : '📎 发课件（.pptx / .pdf）'}
+          {uploading ? '正在读课件…' : '+ 发课件（.pptx / .pdf）'}
         </button>
         <input
           ref={fileRef}

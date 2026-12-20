@@ -153,7 +153,7 @@ export default function BuddyChat({
           disabled={busy}
           title="拍一拍"
         >
-          👋
+          拍
         </button>
         <input
           value={text}

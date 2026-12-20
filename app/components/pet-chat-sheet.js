@@ -142,7 +142,7 @@ export default function PetChatSheet({ open, onClose, myAvatar = '' }) {
     setUploading(true);
     setPending(null);
     setUndo(null);
-    setMessages((m) => [...m, { role: 'user', text: `📎 ${files.map((f) => f.name).join('、')}` }]);
+    setMessages((m) => [...m, { role: 'user', text: `+ ${files.map((f) => f.name).join('、')}` }]);
 
     try {
       const fd = new FormData();
@@ -303,7 +303,7 @@ export default function PetChatSheet({ open, onClose, myAvatar = '' }) {
             onClick={() => fileRef.current?.click()}
             disabled={busy || uploading}
           >
-            {uploading ? '正在读课件…' : '📎 发课件'}
+            {uploading ? '正在读课件…' : '+ 发课件'}
           </button>
           <input
             ref={fileRef}

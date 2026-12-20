@@ -101,7 +101,7 @@ function Composer({ onClose, onPosted }) {
 
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={pick} />
         <button type="button" className="moment-pick" onClick={() => fileRef.current?.click()}>
-          {image ? '换一张图' : '📷 加一张图'}
+          {image ? '换一张图' : '加一张图'}
         </button>
 
         <p className="moment-hint">7 天后自动过期，只有你的搭子能看到。</p>
@@ -219,15 +219,13 @@ export default function MomentsClient({ me, buddies }) {
 
   return (
     <>
-      <div className="card moments-card">
-        <p className="moments-caption">日常 · 7 天后消失</p>
-
+      <div className="moments-block">
         <div className="moments-row">
           {/* 我自己：没发过就显示一个"+" */}
           {mine.length > 0 ? (
             <button type="button" className="mp-item" onClick={() => open(people[0])}>
-              <span className="mp-ring">
-                <Avatar name="我" src={me.avatar} size={54} />
+              <span className="mp-ring seen">
+                <Avatar name="我" src={me.avatar} size={48} />
               </span>
               <span className="mp-name">我</span>
             </button>
@@ -255,7 +253,7 @@ export default function MomentsClient({ me, buddies }) {
                   }
                 >
                   <span className={`mp-ring ${unseen ? 'new' : 'seen'}`}>
-                    <Avatar name={b.name} src={b.avatar} size={54} />
+                    <Avatar name={b.name} src={b.avatar} size={48} />
                   </span>
                   <span className="mp-name">{b.name}</span>
                 </button>
@@ -271,14 +269,9 @@ export default function MomentsClient({ me, buddies }) {
       </div>
 
       {mine.length > 0 && (
-        <div className="moments-actions">
-          <button type="button" className="nudge-btn" onClick={() => setComposing(true)}>
-            + 再发一条
-          </button>
-          <Link className="nudge-btn" href="/me/buddies">
-            去找搭子
-          </Link>
-        </div>
+        <button type="button" className="moments-more" onClick={() => setComposing(true)}>
+          + 再发一条
+        </button>
       )}
 
       {error && <div className="error-inline">{error}</div>}

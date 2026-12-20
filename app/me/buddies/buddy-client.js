@@ -48,8 +48,6 @@ export default function BuddyClient({ initial: init, myCode }) {
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(init.conversations.length === 0);
-  /** 每个搭子今天还剩几次拍一拍，本地记一下避免点了才报错 */
-  const [nudgeState, setNudgeState] = useState({});
 
   async function invite() {
     if (busy) return;
@@ -80,40 +78,6 @@ export default function BuddyClient({ initial: init, myCode }) {
     } finally {
       setBusy('');
     }
-  }
-
-  /** 拍一拍 / 点赞：直接发，对方会在聊天里看到 */
-  async function nudge(buddy, kind) {
-    if (busy) return;
-    const key = `${buddy.id}#${kind}`;
-    setBusy(key);
-    setError('');
-    setMsg('');
-    try {
-      const res = await requestJSON(`/api/buddies/${buddy.userId}/nudge`, {
-        method: 'POST',
-        body: { kind },
-      });
-
-      // 记下剩余次数，用完后按钮变灰
-      setNudgeState((s) => ({ ...s, [key]: res.remaining }));
-      setMsg(
-        kind === 'poke'
-          ? res.remaining > 0
-            ? `拍了拍 ${buddy.name}，今天还能拍 ${res.remaining} 次`
-            : `拍了拍 ${buddy.name}，今天不能再拍了`
-          : `给 ${buddy.name} 点了个赞`,
-      );
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy('');
-    }
-  }
-
-  function restOf(buddy, kind) {
-    const v = nudgeState[`${buddy.id}#${kind}`];
-    return v === undefined ? null : v;
   }
 
   return (
@@ -194,11 +158,6 @@ export default function BuddyClient({ initial: init, myCode }) {
         ) : (
           <div className="buddy-list">
             {data.conversations.map((b) => {
-              const pokeRest = restOf(b, 'poke');
-              const likeRest = restOf(b, 'like');
-              const pokeDone = pokeRest !== null && pokeRest <= 0;
-              const likeDone = likeRest !== null && likeRest <= 0;
-
               return (
                 <div className="buddy-card" key={b.id}>
                   {/* 整张卡点进聊天（像抖音的消息列表）。
@@ -254,25 +213,6 @@ export default function BuddyClient({ initial: init, myCode }) {
                       <span className="chat-badge">{b.unread > 99 ? '99+' : b.unread}</span>
                     )}
                   </Link>
-
-                  <div className="buddy-actions">
-                    <button
-                      type="button"
-                      className={`nudge-btn ${pokeDone ? 'spent' : ''}`}
-                      disabled={!!busy || pokeDone}
-                      onClick={() => nudge(b, 'poke')}
-                      title={pokeDone ? '今天已经拍过 3 次了' : '拍一拍'}
-                    >
-                      👋 拍一拍
-                      {pokeRest !== null && pokeRest > 0 && (
-                        <span className="nudge-rest">{pokeRest}</span>
-                      )}
-                    </button>
-
-                    <Link className="nudge-btn solid" href={`/me/buddies/${b.userId}`}>
-                      聊天
-                    </Link>
-                  </div>
                 </div>
               );
             })}
