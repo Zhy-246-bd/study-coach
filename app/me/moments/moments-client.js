@@ -104,7 +104,7 @@ function Composer({ onClose, onPosted }) {
           {image ? '换一张图' : '加一张图'}
         </button>
 
-        <p className="moment-hint">7 天后自动过期，只有你的搭子能看到。</p>
+
 
         {error && <div className="error-inline">{error}</div>}
 
@@ -260,12 +260,6 @@ export default function MomentsClient({ me, buddies }) {
               );
             })}
         </div>
-
-        {noOne && (
-          <p className="moments-empty">
-            还没人发过。发一条，你的搭子能看 7 天。
-          </p>
-        )}
       </div>
 
       {mine.length > 0 && (

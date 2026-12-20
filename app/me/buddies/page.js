@@ -61,14 +61,12 @@ export default async function BuddiesPage() {
           <p className="buddy-hero-title">
             我的号码 <span className="buddy-hero-code">{code}</span>
           </p>
-          <p className="buddy-hero-sub">
-            念给同学，或者让他扫你的二维码，就能加你
-          </p>
+
         </div>
       </div>
 
       <div className="card moments-card">
-        <p className="moments-caption">日常 · 7 天后消失</p>
+
         <MomentsClient
           me={{ id: user.id, avatar: me?.avatar || '', moments: mine }}
           buddies={buddyMoments}

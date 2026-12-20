@@ -33,9 +33,7 @@ export default async function SettingsPage() {
         <PrivacyToggle initial={showTask} />
       </div>
 
-      <p className="pet-note" style={{ marginTop: 20 }}>
-        更多设置（提醒时间、数据导出）以后再加。
-      </p>
+
     </div>
   );
 }

@@ -119,9 +119,7 @@ export default async function MyProfilePage() {
         </div>
       </div>
 
-      <p className="pet-note" style={{ marginTop: 14 }}>
-        别人看到的是前面这部分；任务名称要不要给他们看，在「设置 → 隐私」里改。
-      </p>
+
     </div>
   );
 }
