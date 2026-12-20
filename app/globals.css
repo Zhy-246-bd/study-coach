@@ -4053,3 +4053,34 @@ button.primary {
   text-decoration: none;
 }
 .buddy-hero-moments:hover { text-decoration: underline; }
+/* ================= 搭子卡片：整卡进聊天、头像进主页 ================= */
+.buddy-card { position: relative; }
+.buddy-top {
+  display: flex;
+  gap: 11px;
+  align-items: flex-start;
+  text-decoration: none;
+  color: inherit;
+  border-radius: 10px;
+  padding: 2px;
+  margin: -2px;
+  transition: background 0.15s ease;
+}
+.buddy-top:hover { background: rgba(26, 90, 114, 0.04); }
+/* 给浮动的头像让出位置 */
+.buddy-ava-slot { width: 40px; height: 40px; flex: none; }
+
+.buddy-ava-float {
+  position: absolute;
+  top: 13px;
+  left: 15px;
+  z-index: 1;
+}
+.buddy-ava-float:hover { opacity: 0.86; }
+
+/* 我的主页里的号码 */
+.profile-code {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}

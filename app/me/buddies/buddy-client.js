@@ -41,7 +41,7 @@ function WeekStrip({ week }) {
   );
 }
 
-export default function BuddyClient({ initial: init, myCode, showTask: initShowTask }) {
+export default function BuddyClient({ initial: init, myCode }) {
   const [data, setData] = useState(init);
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState('');
@@ -50,7 +50,6 @@ export default function BuddyClient({ initial: init, myCode, showTask: initShowT
   const [adding, setAdding] = useState(init.conversations.length === 0);
   /** 每个搭子今天还剩几次拍一拍，本地记一下避免点了才报错 */
   const [nudgeState, setNudgeState] = useState({});
-  const [showTask, setShowTaskState] = useState(!!initShowTask);
 
   async function invite() {
     if (busy) return;
@@ -109,17 +108,6 @@ export default function BuddyClient({ initial: init, myCode, showTask: initShowT
       setError(err.message);
     } finally {
       setBusy('');
-    }
-  }
-
-  async function toggleShowTask() {
-    const next = !showTask;
-    setShowTaskState(next);
-    try {
-      await requestJSON('/api/buddies/privacy', { method: 'POST', body: { showTask: next } });
-    } catch (err) {
-      setShowTaskState(!next);
-      setError(err.message);
     }
   }
 
@@ -213,20 +201,17 @@ export default function BuddyClient({ initial: init, myCode, showTask: initShowT
 
               return (
                 <div className="buddy-card" key={b.id}>
-                  <div className="buddy-top">
-                    <Link href={`/me/buddies/${b.userId}/profile`} className="buddy-ava-wrap">
-                      <Avatar name={b.name} src={b.avatar} size={40} />
-                      {b.unread > 0 && (
-                        <span className="chat-badge">{b.unread > 99 ? '99+' : b.unread}</span>
-                      )}
-                    </Link>
+                  {/* 整张卡点进聊天（像抖音的消息列表）。
+                      头像单独覆盖在上面，点它进主页——
+                      不能用 <Link> 套 <Link>，所以头像用绝对定位 + 拦冒泡。 */}
+                  <Link href={`/me/buddies/${b.userId}`} className="buddy-top">
+                    <span className="buddy-ava-slot" aria-hidden>
+                      {b.unread === 0 && null}
+                    </span>
 
                     <div className="buddy-info">
                       <div className="buddy-name-row">
-                        {/* 名字和头像都能点进主页 */}
-                        <Link href={`/me/buddies/${b.userId}/profile`} className="buddy-name">
-                          {b.name}
-                        </Link>
+                        <span className="buddy-name">{b.name}</span>
                         {b.streak > 0 && (
                           <span className={`buddy-streak ${b.streak >= 7 ? 'hot' : ''}`}>
                             连续 {b.streak} 天
@@ -256,16 +241,21 @@ export default function BuddyClient({ initial: init, myCode, showTask: initShowT
                         <p className="buddy-when">最近一次打卡 {timeAgo(b.lastAt)}</p>
                       )}
                     </div>
-                  </div>
+                  </Link>
+
+                  {/* 头像浮在卡片上，点它进主页 */}
+                  <Link
+                    href={`/me/buddies/${b.userId}/profile`}
+                    className="buddy-ava-wrap buddy-ava-float"
+                    title="看主页"
+                  >
+                    <Avatar name={b.name} src={b.avatar} size={40} />
+                    {b.unread > 0 && (
+                      <span className="chat-badge">{b.unread > 99 ? '99+' : b.unread}</span>
+                    )}
+                  </Link>
 
                   <div className="buddy-actions">
-                    <Link
-                      className="nudge-btn"
-                      href={`/me/buddies/${b.userId}/profile`}
-                    >
-                      主页
-                    </Link>
-
                     <button
                       type="button"
                       className={`nudge-btn ${pokeDone ? 'spent' : ''}`}
@@ -291,20 +281,6 @@ export default function BuddyClient({ initial: init, myCode, showTask: initShowT
 
         {error && <div className="error-inline">{error}</div>}
         {msg && !adding && <p className="buddy-msg">{msg}</p>}
-      </div>
-
-      {/* 隐私开关 */}
-      <div className="card inbox-block">
-        <p className="setting-label" style={{ marginTop: 0 }}>隐私</p>
-        <label className="privacy-row">
-          <span>
-            <span className="privacy-title">让搭子看到我刚完成的任务</span>
-            <span className="privacy-desc">
-              打开后对方能看到任务名称（如「整理第 3 章错题」）；关掉只显示数量和时长。
-            </span>
-          </span>
-          <input type="checkbox" checked={showTask} onChange={toggleShowTask} />
-        </label>
       </div>
     </>
   );
