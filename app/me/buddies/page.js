@@ -8,6 +8,7 @@ import { myMoments, momentsOf } from '@/lib/moments';
 import Avatar from '@/app/components/avatar';
 import MomentsClient from '../moments/moments-client';
 import BuddyClient from './buddy-client';
+import StudyingNow from './studying-now';
 
 export const dynamic = 'force-dynamic';
 
@@ -64,6 +65,17 @@ export default async function BuddiesPage() {
 
         </div>
       </div>
+
+      <StudyingNow
+        initial={buddies
+          .filter((b) => b.studying)
+          .map((b) => ({
+            userId: b.userId,
+            name: b.name,
+            avatar: b.avatar,
+            minutes: b.studying.minutes,
+          }))}
+      />
 
       <div className="card moments-card">
 

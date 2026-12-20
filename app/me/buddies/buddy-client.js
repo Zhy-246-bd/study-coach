@@ -171,11 +171,17 @@ export default function BuddyClient({ initial: init, myCode }) {
                     <div className="buddy-info">
                       <div className="buddy-name-row">
                         <span className="buddy-name">{b.name}</span>
-                        {b.streak > 0 && (
+                        {/* 对方正在自习时优先显示这个，比"今天 3/5"更有时效 */}
+                        {b.studying ? (
+                          <span className="studying-tag">
+                            <i aria-hidden />
+                            自习中 {b.studying.minutes} 分钟
+                          </span>
+                        ) : b.streak > 0 ? (
                           <span className={`buddy-streak ${b.streak >= 7 ? 'hot' : ''}`}>
                             连续 {b.streak} 天
                           </span>
-                        )}
+                        ) : null}
                       </div>
 
                       {/* 有进度才展开；一项都没做时收成一行，不占地方 */}

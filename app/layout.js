@@ -1,8 +1,9 @@
-﻿import './globals.css';
+import './globals.css';
 import ServiceWorkerRegistrar from './service-worker';
 import TabBar from './components/tab-bar';
 import DesktopNav from './components/desktop-nav';
 import PetWidget from './components/pet-widget';
+import StudyBar from './components/study-bar';
 
 export const metadata = {
   title: '学习教练',
@@ -41,6 +42,7 @@ export default function RootLayout({ children }) {
         <DesktopNav />
         {children}
         <TabBar />
+        <StudyBar />
         <PetWidget />
         <ServiceWorkerRegistrar />
       </body>
