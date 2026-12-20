@@ -36,6 +36,8 @@ fun PlansScreen(vm: AppVm, onOpenDetail: (PlanRecord) -> Unit = {}) {
     var creating by remember { mutableStateOf(false) }
     // 用户是否取消过表单 —— 没有计划时，取消后要停在空列表上，不能又弹回来
     var cancelled by remember { mutableStateOf(false) }
+    // 已归档计划默认折叠
+    var showArchived by remember { mutableStateOf(false) }
 
     val showForm = creating || (vm.plans.isEmpty() && !cancelled)
 
@@ -85,43 +87,20 @@ fun PlansScreen(vm: AppVm, onOpenDetail: (PlanRecord) -> Unit = {}) {
             }
         }
 
-        items(vm.plans, key = { it.id }) { p ->
-            val selected = p.id == vm.selectedId
-            Card(
-                Modifier.fillMaxWidth().clickable { onOpenDetail(p) },
-            ) {
-                Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            if (selected) "● ${p.title}" else "○ ${p.title}",
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            "查看日程 ›",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    Text(
-                        "${p.startDate} 起 · ${p.totalDays} 天",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Row(
-                        Modifier.padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (!selected) {
-                            TextButton(onClick = { vm.select(p.id) }) { Text("设为当前") }
-                        }
-                        TextButton(onClick = { vm.deletePlan(p.id) }) {
-                            Text("删除", color = MaterialTheme.colorScheme.error)
-                        }
-                    }
+        // 未归档在前、已归档折叠在后
+        items(vm.activePlans, key = { it.id }) { p ->
+            PlanCard(vm, p, selected = p.id == vm.selectedId, onOpenDetail = onOpenDetail)
+        }
+
+        if (vm.archivedPlans.isNotEmpty()) {
+            item {
+                TextButton(onClick = { showArchived = !showArchived }) {
+                    Text(if (showArchived) "收起已归档" else "查看已归档（${vm.archivedPlans.size}）")
+                }
+            }
+            if (showArchived) {
+                items(vm.archivedPlans, key = { it.id }) { p ->
+                    PlanCard(vm, p, selected = p.id == vm.selectedId, onOpenDetail = onOpenDetail)
                 }
             }
         }

@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build && node scripts/copy-pdf-worker.mjs",
     "start": "next start",
-    "test": "node test/scheduler.test.mjs && node test/study-time.test.mjs && node test/api.test.mjs",
+    "test": "node test/scheduler.test.mjs && node test/study-time.test.mjs && node test/focus-net.test.mjs && node test/api.test.mjs",
     "test:unit": "node test/scheduler.test.mjs",
     "test:api": "node test/api.test.mjs"
   },

@@ -171,8 +171,12 @@ export default function StatsView({ stats, plans, planRows, ranges, current, tod
           </div>
 
           {planRows.map((p) => {
-            const done = stats.doneCount;
-            const taskH = stats.taskHours;
+            // 每个计划用自己的数字，不能用全局 stats
+            const taskH = p.taskHours || 0;
+            const done = p.doneCount || 0;
+            const pct = p.plannedHours > 0
+              ? Math.min(100, Math.round((taskH / p.plannedHours) * 100))
+              : 0;
             return (
               <div className="plan-exec" key={p.id}>
                 <div className="pe-head">
@@ -182,18 +186,15 @@ export default function StatsView({ stats, plans, planRows, ranges, current, tod
                   </span>
                 </div>
                 <div className="pe-bar">
-                  <span
-                    style={{
-                      width: `${Math.min(100, Math.round((taskH / Math.max(1, p.plannedHours)) * 100))}%`,
-                    }}
-                  />
+                  <span style={{ width: `${pct}%` }} />
                 </div>
                 <div className="pe-meta">
                   <span>{p.totalTasks} 个任务</span>
                   <span>已完成 {done} 项</span>
+                  {p.freeHours > 0 && <span>自由自习 {p.freeHours}h</span>}
                   {taskH > 0 && p.plannedHours > 0 && (
                     <span className={taskH > p.plannedHours ? 'over' : ''}>
-                      实际 {Math.round((taskH / p.plannedHours) * 100)}% 于计划
+                      实际 {pct}% 于计划
                     </span>
                   )}
                 </div>

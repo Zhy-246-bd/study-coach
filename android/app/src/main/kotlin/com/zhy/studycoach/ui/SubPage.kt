@@ -15,11 +15,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
  * 二级页面外壳：左上角返回箭头 + 标题 + 内容区。
@@ -68,18 +70,24 @@ fun PlaceholderPage(title: String, desc: String) {
     }
 }
 
-/** 统一的错误提示条 */
+/** 统一的错误提示条；onRetry 不为空时带一个重试按钮 */
 @Composable
-fun ErrorBar(message: String, modifier: Modifier = Modifier) {
+fun ErrorBar(message: String, onRetry: (() -> Unit)? = null) {
     Box(
-        modifier
+        Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        Text(
-            message,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
-        )
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text(
+                message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.weight(1f),
+            )
+            if (onRetry != null) {
+                TextButton(onClick = onRetry) { Text("重试", fontSize = 12.sp) }
+            }
+        }
     }
 }

@@ -30,6 +30,162 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     val store = Store(app)
     val remote = Remote(app)
 
+    /* ---------------- 专注自习 ---------------- */
+
+    /** 当前进行中的会话；null 表示不在专注 */
+    var focus by mutableStateOf<com.zhy.studycoach.data.FocusSession?>(null)
+        private set
+
+    /** 每秒刷新的时钟，界面用它来画计时 */
+    var clock by mutableStateOf(System.currentTimeMillis())
+        private set
+
+    /** 专注页正在对待的任务（任务专注模式） */
+    var focusTask by mutableStateOf<com.zhy.studycoach.data.Task?>(null)
+    var focusTaskPlanTitle by mutableStateOf("")
+
+    /** 番茄钟设定（分钟），0 表示不开 */
+    var pomodoroMin by mutableStateOf(0)
+        private set
+
+    /** 结束后的结算，等用户决定是否标记完成 */
+    var focusSummary by mutableStateOf<FocusSummary?>(null)
+        private set
+
+    data class FocusSummary(
+        val netMs: Long,
+        val minutes: Int,
+        val hours: Double,
+        val tooShort: Boolean,
+        val planId: String?,
+        val taskDate: String?,
+        val taskIndex: Int?,
+        val taskContent: String?,
+    )
+
+    /** 每秒推进时钟（只在有会话时跑） */
+    private var ticker: kotlinx.coroutines.Job? = null
+
+    private fun startTicker() {
+        ticker?.cancel()
+        ticker = viewModelScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(1000)
+                clock = System.currentTimeMillis()
+            }
+        }
+    }
+
+    private fun stopTicker() {
+        ticker?.cancel()
+        ticker = null
+    }
+
+    /** App 启动时恢复上次没结束的会话 */
+    fun restoreFocus() {
+        val s = store.currentSession()
+        focus = s
+        if (s != null) {
+            clock = System.currentTimeMillis()
+            startTicker()
+            // 恢复关联的任务信息
+            if (s.planId != null && s.taskDate != null && s.taskIndex != null) {
+                val record = store.getPlan(s.planId)
+                if (record != null) {
+                    focusTask = store.tasksOn(record, s.taskDate).firstOrNull { it.index == s.taskIndex }
+                    focusTaskPlanTitle = record.title
+                }
+            }
+        }
+    }
+
+    fun startFocus(task: com.zhy.studycoach.data.Task? = null, planTitle: String = "") {
+        focusTask = task
+        focusTaskPlanTitle = planTitle
+        val s = store.startSession(
+            planId = task?.planId,
+            taskDate = task?.date,
+            taskIndex = task?.index,
+            mode = if (pomodoroMin > 0) "pomodoro" else if (task != null) "task" else "free",
+            pomodoroMin = if (pomodoroMin > 0) pomodoroMin else null,
+        )
+        focus = s
+        clock = System.currentTimeMillis()
+        startTicker()
+        version += 1
+    }
+
+    fun pauseFocus() {
+        focus = store.pauseSession()
+        clock = System.currentTimeMillis()
+        version += 1
+    }
+
+    fun resumeFocus() {
+        focus = store.resumeSession()
+        clock = System.currentTimeMillis()
+        version += 1
+    }
+
+    fun setPomodoro(min: Int) {
+        pomodoroMin = min
+    }
+
+    /** 结束专注：算净时长，弹出结算让用户决定是否标记完成 */
+    fun endFocus() {
+        val s = focus ?: store.currentSession() ?: return
+        val ended = store.endSession()
+        stopTicker()
+        focus = null
+
+        val netMs = ended?.netMs ?: 0L
+        val minutes = com.zhy.studycoach.data.FocusSessionMath.minutes(netMs)
+        val tooShort = ended?.netMs == 0L || minutes < 1
+
+        focusSummary = FocusSummary(
+            netMs = netMs,
+            minutes = minutes,
+            hours = com.zhy.studycoach.data.FocusSessionMath.hours(netMs),
+            tooShort = tooShort,
+            planId = s.planId,
+            taskDate = s.taskDate,
+            taskIndex = s.taskIndex,
+            taskContent = focusTask?.content,
+        )
+        version += 1
+    }
+
+    fun dismissSummary() {
+        focusSummary = null
+        focusTask = null
+        focusTaskPlanTitle = ""
+    }
+
+    /** 结算里点"标记为完成"：用这次净时长作为实际用时，之后还能改 */
+    fun completeFromSummary(hours: Double) {
+        val sum = focusSummary ?: return
+        if (sum.planId == null || sum.taskDate == null || sum.taskIndex == null) {
+            dismissSummary()
+            return
+        }
+        checkout(sum.planId, sum.taskDate, sum.taskIndex, hours, true)
+        dismissSummary()
+        // 打卡后让所有界面重新读：今日进度、今日投入、计划卡片都要立刻变
+        version += 1
+    }
+
+    /* ---------------- 归档 ---------------- */
+
+    fun setArchived(planId: String, archived: Boolean) {
+        store.setArchived(planId, archived)
+        refresh()
+    }
+
+    /* ---------------- 今日总投入 ---------------- */
+
+    /** 今日总投入分钟数（任务实耗 + 自由自习，统一口径） */
+    fun todayMinutes(): Int = store.todayTotalMinutes()
+
     var plans by mutableStateOf<List<PlanRecord>>(emptyList())
         private set
     var selectedId by mutableStateOf<String?>(null)
@@ -639,6 +795,12 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         version += 1
     }
 
+    /** 未归档的计划：今日任务、待学习队列只认这些 */
+    val activePlans: List<PlanRecord> get() = plans.filter { it.archivedAt == null }
+
+    /** 已归档的计划：只出现在计划页的"已归档"分组里 */
+    val archivedPlans: List<PlanRecord> get() = plans.filter { it.archivedAt != null }
+
     val current: PlanRecord? get() = plans.firstOrNull { it.id == selectedId }
 
     fun select(id: String) {
@@ -668,6 +830,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val h = if (done) hours else null
 
         store.setCheckin(planId, date, index, status, h)
+        // 立刻刷新界面：打卡、取消打卡、改实际用时都要马上反映到
+        // 今日进度和今日投入上（version 是所有 Compose 观察的触发器）
         version += 1
 
         // 排进待推送队列（同一项反复点只留最后一次）
@@ -716,6 +880,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val report = withContext(Dispatchers.IO) { syncer.sync() }
+                android.util.Log.d("StudyCoach", "sync report: ok=${report.ok} added=${report.plansAdded} updated=${report.plansUpdated} errors=${report.errors}")
                 lastSync = report
                 pendingSyncCount = store.pendingCount()
 

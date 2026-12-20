@@ -1,43 +1,81 @@
 package com.zhy.studycoach.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.zhy.studycoach.data.Progress
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.LaunchedEffect
 import com.zhy.studycoach.data.Store
+import com.zhy.studycoach.data.Task
 
+/**
+ * 今日学习工作台。
+ *
+ * 这一版从"只看当前计划"改成"所有未归档计划的今天汇总"：
+ *   - 今日计划时长 = 所有任务预计时长之和（不再写死 1 小时）
+ *   - 今日投入 = 任务实耗 + 自由自习（统一口径）
+ *   - 「开始下一项」直接进任务专注
+ *   - 多计划超过每日总预算时提示
+ */
 @Composable
-fun TodayScreen(vm: AppVm) {
+fun TodayScreen(
+    vm: AppVm,
+    onStartFocus: (Task?, String) -> Unit = { _, _ -> },
+    onOpenFocusFree: () -> Unit = {},
+) {
     @Suppress("UNUSED_VARIABLE") val bump = vm.version
-    val plan = vm.current
+    val today = Store.today()
 
-    if (plan == null) {
+    // 所有未归档计划的今日任务
+    data class Group(val planId: String, val title: String, val tasks: List<Task>, val marks: Map<String, String>)
+    val groups = vm.activePlans.mapNotNull { p ->
+        val ts = vm.store.tasksOn(p, today)
+        if (ts.isEmpty()) null else Group(p.id, p.title, ts, vm.store.marks(p.id))
+    }
+
+    val allTasks = groups.flatMap { g -> g.tasks.map { g to it } }
+    val total = allTasks.size
+    val done = allTasks.count { (g, t) -> g.marks["$today#${t.index}"] == "done" }
+
+    // 今日计划时长（全部任务预计之和）
+    val targetMinutes = (allTasks.sumOf { (_, t) -> t.hours } * 60).toInt()
+    // 今日实际投入（统一口径）
+    val actualMinutes = remember(bump) { vm.todayMinutes() }
+
+    // 正在改实际用时的任务：Pair(planId, task)
+    var editing by remember { mutableStateOf<Pair<String, Task>?>(null) }
+
+    // 下一项
+    val nextTask = allTasks.firstOrNull { (g, t) -> g.marks["$today#${t.index}"] != "done" }
+
+    // 每日总预算
+    val budgetHours = vm.store.getSetting("daily_budget", "3").toDoubleOrNull() ?: 3.0
+    val overBudget = targetMinutes > budgetHours * 60 + 1
+
+    // 定时检查要不要主动说句话
+    LaunchedEffect(Unit) {
+        while (true) {
+            val sec = vm.store.getSetting("nudge_interval_seconds", "").toLongOrNull() ?: 60L
+            kotlinx.coroutines.delay(sec * 1000)
+            vm.checkNudge()
+        }
+    }
+
+    if (vm.activePlans.isEmpty()) {
         EmptyBlock(
             title = "还没有计划",
             desc = "去「计划」页新建一份，AI 会按你的课程大纲排出每天做什么。",
@@ -45,126 +83,334 @@ fun TodayScreen(vm: AppVm) {
         return
     }
 
-    val today = Store.today()
-    val tasks = vm.store.tasksOn(plan, today)
-    val marks = vm.store.marks(plan.id)
-    val done = tasks.count { marks["$today#${it.index}"] == "done" }
-    val progress = vm.store.dayProgress(plan)
-
-    // 定时检查要不要主动说句话；有人操作时自动重置计时
-    LaunchedEffect(Unit) {
-        while (true) {
-            // 默认每分钟查一次；调试时可以用设置里的 nudge_interval_seconds 缩短
-            val sec = vm.store.getSetting("nudge_interval_seconds", "").toLongOrNull() ?: 60L
-            kotlinx.coroutines.delay(sec * 1000)
-            vm.checkNudge()
-        }
-    }
-
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
     ) {
+        // ---------- 顶部：日期 + 总进度 ----------
         item {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        plan.title,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    if (progress.streak > 0) {
-                        Spacer(Modifier.width(8.dp))
-                        StreakBadge(progress.streak)
-                    }
+                    Text("今天", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(8.dp))
+                    Text(today, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text("$today · 今天 ${tasks.size} 项", style = MaterialTheme.typography.bodySmall)
-                LinearProgressIndicator(
-                    progress = { if (tasks.isEmpty()) 0f else done.toFloat() / tasks.size },
-                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                )
+                Spacer(Modifier.height(10.dp))
+                if (total > 0) {
+                    LinearProgressIndicator(
+                        progress = { done.toFloat() / total },
+                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (done == total) "全做完了 · $total 项"
+                        else "做了 $done 项，还剩 ${total - done} 项",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 
-        // ---------- 卷卷刚说的话 ----------
+        // ---------- 卷卷说的话 ----------
         vm.petLine?.let { line ->
             item {
-                PetSayCard(
-                    line = line,
-                    poke = vm.petPoke,
-                    onDismiss = { vm.clearPetLine() },
-                )
+                PetSayCard(line = line, poke = vm.petPoke, onDismiss = { vm.clearPetLine() })
             }
         }
 
-        // ---------- 投入时长 + 对比昨天/上周 ----------
-        if (tasks.isNotEmpty()) {
-            item {
-                EffortBlock(
-                    minutes = progress.minutes,
-                    targetMinutes = (tasks.sumOf { it.hours } * 60).toInt(),
-                    compare = Progress.compareText(progress),
-                    weekCompare = Progress.weekCompareText(progress),
-                )
-            }
-        }
-
-        if (tasks.isEmpty()) {
+        // ---------- 今日投入 ----------
+        if (total > 0) {
             item {
                 Card {
-                    Column(Modifier.padding(20.dp)) {
-                        Text("今天没有安排", fontWeight = FontWeight.Medium)
-                        Text(
-                            "这份计划的今天没有任务（可能是休息日，或计划已结束）。",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-            }
-        } else {
-            items(tasks, key = { it.index }) { task ->
-                val checked = marks["$today#${task.index}"] == "done"
-                Card {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(
-                            checked = checked,
-                            onCheckedChange = { vm.checkout(plan.id, today, task.index, task.hours, it) },
-                        )
-                        Column(Modifier.weight(1f)) {
+                    Column(Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text("今天投入", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(8.dp))
                             Text(
-                                task.content,
-                                fontWeight = if (checked) FontWeight.Normal else FontWeight.Medium,
+                                minutesText(actualMinutes),
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.SemiBold,
                             )
-                            Text("${task.hours}h · ${when (task.priority) {
-                                "high" -> "重要"
-                                "low" -> "次要"
-                                else -> "普通"
-                            }}", style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                "计划 ${minutesText(targetMinutes)}",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "自由自习也计入；只有标记完成的任务才算时长",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+
+                        if (overBudget) {
+                            Spacer(Modifier.height(10.dp))
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.errorContainer,
+                            ) {
+                                Column(Modifier.padding(10.dp)) {
+                                    Text(
+                                        "今天 ${if (groups.size > 1) "${groups.size} 个计划加起来" else "计划"}要 " +
+                                            "${minutesText(targetMinutes)}，超过你设的每天 ${budgetHours.toInt()} 小时",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
+        // ---------- 开始下一项 ----------
+        nextTask?.let { (g, t) ->
+            item {
+                Surface(
+                    onClick = { onStartFocus(t, g.title) },
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier.size(30.dp).clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("▶", fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimary)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "开始下一项",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                t.content,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            minutesText((t.hours * 60).toInt()),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+
+        // ---------- 任务列表（按计划分组） ----------
+        if (groups.isEmpty()) {
+            item {
+                Card {
+                    Column(Modifier.padding(20.dp)) {
+                        Text("今天没有安排", fontWeight = FontWeight.Medium)
+                        Text(
+                            "所有计划的今天都是空的（可能是休息日，或计划已结束）。",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        } else {
+            groups.forEach { g ->
+                item(key = "h-${g.planId}") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            g.title,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        val gDone = g.tasks.count { g.marks["$today#${it.index}"] == "done" }
+                        Text(
+                            "$gDone/${g.tasks.size}",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                items(g.tasks, key = { "${g.planId}#${it.index}" }) { task ->
+                    val checked = g.marks["$today#${task.index}"] == "done"
+                    val actual = vm.store.actualHoursMap(g.planId)["$today#${task.index}"]
+
+                    TaskRow(
+                        task = task,
+                        checked = checked,
+                        actualHours = actual,
+                        onToggle = { on ->
+                            // 勾上时用「实际用时」优先，没有就用预计时长
+                            vm.checkout(g.planId, today, task.index, actual ?: task.hours, on)
+                        },
+                        onStartFocus = { onStartFocus(task, g.title) },
+                        onEditHours = { editing = Pair(g.planId, task) },
+                    )
+                }
+            }
+        }
+
         item {
             Text(
-                "点前面的方框打卡。数据存在手机本地，关掉应用也不会丢。",
-                style = MaterialTheme.typography.bodySmall,
+                "点方框打卡，点 ▶ 是对着这一项专注。数据存在手机本地，关掉应用也不会丢。",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
         }
     }
+
+    // 改实际用时：只改这条打卡的时长，不影响任务本身的预计时长
+    editing?.let { (planId, task) ->
+        val current = vm.store.actualHoursMap(planId)["$today#${task.index}"]
+        EditHoursDialog(
+            taskContent = task.content,
+            initial = current ?: task.hours,
+            onDismiss = { editing = null },
+            onConfirm = { h ->
+                vm.checkout(planId, today, task.index, h, true)
+                editing = null
+            },
+        )
+    }
+}
+
+/** 修改某项任务的实际用时 */
+@Composable
+private fun EditHoursDialog(
+    taskContent: String,
+    initial: Double,
+    onDismiss: () -> Unit,
+    onConfirm: (Double) -> Unit,
+) {
+    var text by remember { mutableStateOf(fmtHours(initial)) }
+    val parsed = text.toDoubleOrNull()
+    val valid = parsed != null && parsed >= 0.1 && parsed <= 12
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("实际用了多久") },
+        text = {
+            Column {
+                Text(taskContent, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text("小时") },
+                    singleLine = true,
+                    isError = text.isNotEmpty() && !valid,
+                    supportingText = {
+                        if (text.isNotEmpty() && !valid) {
+                            Text("填 0.1 到 12 之间", fontSize = 11.sp)
+                        } else {
+                            Text("改这个只影响统计，不改任务的预计时长", fontSize = 11.sp)
+                        }
+                    },
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { parsed?.let(onConfirm) }, enabled = valid) { Text("保存") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        },
+    )
+}
+
+/** 单个任务行：勾选 + 内容 + 专注按钮 */
+@Composable
+private fun TaskRow(
+    task: Task,
+    checked: Boolean,
+    actualHours: Double?,
+    onToggle: (Boolean) -> Unit,
+    onStartFocus: () -> Unit,
+    onEditHours: () -> Unit,
+) {
+    Card {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = checked, onCheckedChange = onToggle)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    task.content,
+                    fontSize = 14.sp,
+                    fontWeight = if (checked) FontWeight.Normal else FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    buildString {
+                        append(
+                            when {
+                                actualHours != null && actualHours > 0 ->
+                                    "实际 ${fmtHours(actualHours)}h"
+                                // 已完成但没填时长：显示"已完成"，别显示无意义的 0h
+                                checked -> "已完成"
+                                else -> "约 ${fmtHours(task.hours)}h"
+                            }
+                        )
+                        append(" · ")
+                        append(
+                            when (task.priority) {
+                                "high" -> "重要"
+                                "low" -> "次要"
+                                else -> "普通"
+                            }
+                        )
+                        // 已完成的任务可以点这里改实际用时
+                        if (checked) append(" · 点这里改用时")
+                    },
+                    fontSize = 11.sp,
+                    color = if (checked) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clickable(enabled = checked) { onEditHours() }
+                        .padding(vertical = 2.dp),
+                )
+            }
+            IconButton(onClick = onStartFocus, modifier = Modifier.size(44.dp)) {
+                Text("▶", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+}
+
+private fun fmtHours(h: Double): String =
+    if (h == h.toInt().toDouble()) "${h.toInt()}" else String.format("%.1f", h)
+
+internal fun minutesText(minutes: Int): String = when {
+    minutes <= 0 -> "0 分钟"
+    minutes < 60 -> "$minutes 分钟"
+    minutes % 60 == 0 -> "${minutes / 60} 小时"
+    else -> "${minutes / 60} 小时 ${minutes % 60} 分"
 }
 
 /**
  * 连续打卡徽章。
- * 3 天以上变暖色，让"坚持住了"这件事被看见。
  */
 @Composable
-private fun StreakBadge(days: Int) {
+internal fun StreakBadge(days: Int) {
     val hot = days >= 3
     Box(
         Modifier
@@ -185,55 +431,59 @@ private fun StreakBadge(days: Int) {
     }
 }
 
-/**
- * 今日投入时长 + 和目标比 + 对比昨天/上周。
- *
- * 分钟数来自任务估计时长，所以文案一律带"约"。
- */
 @Composable
-private fun EffortBlock(
+internal fun EffortBlock(
     minutes: Int,
     targetMinutes: Int,
     compare: String?,
     weekCompare: String?,
 ) {
-    val target = targetMinutes.coerceAtLeast(1)
-    val pct = (minutes.toFloat() / target).coerceIn(0f, 1f)
-
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+    Card {
+        Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
-                Text("今天投入", style = MaterialTheme.typography.bodyMedium)
+                Text("今天投入", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(8.dp))
-                Text(
-                    Progress.minutesText(minutes),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Text(minutesText(minutes), fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
+                Text("计划 ${minutesText(targetMinutes)}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (!compare.isNullOrBlank() || !weekCompare.isNullOrBlank()) {
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    "目标${Progress.minutesText(targetMinutes)}",
-                    style = MaterialTheme.typography.labelSmall,
+                    listOfNotNull(compare, weekCompare).filter { it.isNotBlank() }.joinToString(" · "),
+                    fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+    }
+}
 
-            LinearProgressIndicator(
-                progress = { pct },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp)
-                    .clip(RoundedCornerShape(50)),
-            )
-
-            val line = listOfNotNull(compare, weekCompare).joinToString(" · ")
-            if (line.isNotBlank()) {
+/** 空状态块：标题 + 说明 + 可选按钮 */
+@Composable
+fun EmptyBlock(
+    title: String,
+    desc: String,
+    action: (@Composable () -> Unit)? = null,
+) {
+    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Card {
+            Column(
+                Modifier.padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    line,
-                    style = MaterialTheme.typography.labelSmall,
+                    desc,
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
+                if (action != null) {
+                    Spacer(Modifier.height(14.dp))
+                    action()
+                }
             }
         }
     }
@@ -243,12 +493,10 @@ private fun EffortBlock(
  * 卷卷刚说的话。
  *
  * 打完卡弹出来，点一下收掉。
- * 不同类型的停留时间不一样：
- *   - 打卡反馈：6 秒（人正看着，够读完）
- *   - 主动提醒：20 秒（人可能在发呆，得给足注意时间）
+ * 打卡反馈停 6 秒；主动提醒停 20 秒（人可能在发呆，得给足注意时间）。
  */
 @Composable
-private fun PetSayCard(line: String, poke: Int, onDismiss: () -> Unit) {
+internal fun PetSayCard(line: String, poke: Int, onDismiss: () -> Unit) {
     val isNudge = line.startsWith("快一小时") ||
         line.startsWith("今天还没开始") ||
         line.startsWith("这个点了")
@@ -259,16 +507,11 @@ private fun PetSayCard(line: String, poke: Int, onDismiss: () -> Unit) {
         onDismiss()
     }
 
-    Card(
-        Modifier
-            .fillMaxWidth()
-            .clickable { onDismiss() },
-    ) {
+    Card(Modifier.fillMaxWidth().clickable { onDismiss() }) {
         Row(
             Modifier.fillMaxWidth().padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 卷卷的小头像
             Box(
                 Modifier
                     .size(34.dp)
@@ -284,36 +527,6 @@ private fun PetSayCard(line: String, poke: Int, onDismiss: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
-        }
-    }
-}
-
-@Composable
-fun EmptyBlock(title: String, desc: String, action: (@Composable () -> Unit)? = null) {
-    Column(
-        Modifier.fillMaxSize().padding(32.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text(
-            desc,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
-        )
-        action?.invoke()
-    }
-}
-
-@Composable
-fun ErrorBar(message: String, onRetry: (() -> Unit)? = null) {
-    Card {
-        Column(Modifier.fillMaxWidth().padding(14.dp)) {
-            Text("出错了", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-            Text(message, style = MaterialTheme.typography.bodySmall)
-            if (onRetry != null) {
-                Button(onClick = onRetry, modifier = Modifier.padding(top = 8.dp)) { Text("重试") }
-            }
         }
     }
 }

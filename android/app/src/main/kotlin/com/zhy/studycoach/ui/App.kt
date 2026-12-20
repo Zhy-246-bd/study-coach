@@ -43,9 +43,13 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
         var tab by remember { mutableStateOf(0) }
 
         // 进入主界面后同步一次云端：补推离线期间的打卡、拉网页端新建的计划。
-        // 放这里而不是 init 里，是因为 SyncReport 那些字段在 vm 初始化之后才就绪。
-        LaunchedEffect(Unit) {
-            vm.syncAll(silent = true)
+        // 用 loggedIn 做 key：刚登录完成的那一刻也要拉一次，
+        // 否则新登录的用户本地是空的，云端已有的计划不会下来。
+        LaunchedEffect(vm.loggedIn) {
+            if (vm.loggedIn) {
+                vm.refresh()
+                vm.syncAll(silent = true)
+            }
         }
 
         // 「我的」页内部的二级页面
@@ -65,6 +69,25 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
         // 二级页面时，返回键先回到「我的」主页
         BackHandler(enabled = mePage != MePage.Root) {
             mePage = MePage.Root
+        }
+
+        // 专注页全屏显示时，隐藏底部导航，返回键退出专注
+        var focusOpen by remember { mutableStateOf(false) }
+
+        BackHandler(enabled = focusOpen) {
+            focusOpen = false
+        }
+
+        // App 启动时恢复上次没结束的会话（异常退出后回来还能接着计时）
+        LaunchedEffect(Unit) {
+            vm.restoreFocus()
+            if (vm.focus != null) focusOpen = true
+        }
+
+        if (focusOpen) {
+            // 专注页：全屏、沉浸，不显示底部导航
+            FocusScreen(vm = vm, onExit = { focusOpen = false })
+            return@StudyCoachTheme
         }
 
         Scaffold(
@@ -95,7 +118,19 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
             // imePadding：键盘弹出时整体上移，避免输入框/按钮被盖住
             Box(Modifier.padding(pad).imePadding()) {
                 when (tab) {
-                    0 -> TodayScreen(vm)
+                    0 -> TodayScreen(
+                        vm = vm,
+                        onStartFocus = { task, planTitle ->
+                            vm.focusTask = task
+                            vm.focusTaskPlanTitle = planTitle
+                            focusOpen = true
+                        },
+                        onOpenFocusFree = {
+                            vm.focusTask = null
+                            vm.focusTaskPlanTitle = ""
+                            focusOpen = true
+                        },
+                    )
                     1 -> {
                         val dp = detailPlan
                         if (dp != null && vm.plans.any { it.id == dp.id }) {

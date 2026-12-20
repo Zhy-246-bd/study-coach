@@ -27,6 +27,18 @@ android {
     // minSdk 24 要用 java.time.LocalDate，需要开脱糖
     isCoreLibraryDesugaringEnabled = true
   }
+  // 本地单元测试跑在宿主机 JVM 上。当前环境是 JDK 25，
+  // Gradle 测试 worker 需要放开这些模块才能正常启动。
+  testOptions {
+    unitTests.all {
+      it.jvmArgs(
+        "--add-opens=java.base/java.lang=ALL-UNNAMED",
+        "--add-opens=java.base/java.util=ALL-UNNAMED",
+        "--add-opens=java.base/java.io=ALL-UNNAMED",
+      )
+    }
+  }
+
   buildFeatures {
     compose = true
     aidl = false

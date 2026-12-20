@@ -39,25 +39,43 @@ export default async function StatsPage({ searchParams }) {
     to: today,
   });
 
-  const allPlans = await listPlansInRange(user.id, '2000-01-01', '2099-12-31');
+  // 统计要看已归档计划的历史数据
+  const allPlans = await listPlansInRange(user.id, '2000-01-01', '2099-12-31', { includeArchived: true });
 
   // 每个计划的完成情况（用于"计划执行情况"）
-  const planRows = allPlans
-    .filter((p) => !planId || p.id === planId)
-    .map((p) => {
+  //
+  // 关键：每个计划要**单独**统计自己的实际时长和完成数。
+  // 之前这里只算了计划时长，实际时长用的是全局 stats.taskHours，
+  // 于是所有计划显示的数字完全一样。
+  const plansToShow = allPlans.filter((p) => !planId || p.id === planId);
+
+  const planRows = await Promise.all(
+    plansToShow.map(async (p) => {
       const days = p.plan?.days || [];
       const totalTasks = days.reduce((s, d) => s + (d.tasks?.length || 0), 0);
-      const planTasks = days.reduce(
+      const plannedHours = days.reduce(
         (s, d) => s + (d.tasks || []).reduce((x, t) => x + (Number(t.estimated_hours) || 0), 0),
         0,
       );
+
+      // 这份计划在同一个时间范围内的独立统计
+      const own = await loadStats(user.id, {
+        planId: p.id,
+        from,
+        to: today,
+      }).catch(() => null);
+
       return {
         id: p.id,
         title: p.title,
         totalTasks,
-        plannedHours: Math.round(planTasks * 10) / 10,
+        plannedHours: Math.round(plannedHours * 10) / 10,
+        taskHours: own?.taskHours || 0,
+        freeHours: own?.freeHours || 0,
+        doneCount: own?.doneCount || 0,
       };
-    });
+    }),
+  );
 
   return (
     <div className="wrap">
