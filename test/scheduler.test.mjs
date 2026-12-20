@@ -753,15 +753,54 @@ function allIdsOf(plan) {
  *   2. 在 pending_leftover 里（等下次重排）
  * 少一种就是数据丢失。
  */
+/**
+ * 严格守恒断言：用**多重集合**比较，不允许重复。
+ *
+ * 只比 Set 是不够的——Set 会把"同一个任务出现两次"当成没事，
+ * 而那恰恰是最典型的 bug（冻结日原位一份 + leftover 又一份）。
+ *
+ * 规则：原始任务必须先变成 id 数组，重排后把
+ *   days 里所有任务 + pending_leftover
+ * 汇成一个数组，两者做多重集合比较，
+ * 每个 id 的出现次数必须完全相同。
+ */
 function assertConserved(beforeIds, after, label) {
-  const afterIds = new Set();
-  for (const d of after.days) for (const t of d.tasks) afterIds.add(taskIdOf(t));
-  for (const t of after.pending_leftover || []) afterIds.add(taskIdOf(t));
+  const before = [...beforeIds];
+  const afterList = [];
+  for (const d of after.days) for (const t of d.tasks) afterList.push(taskIdOf(t));
+  for (const t of after.pending_leftover || []) afterList.push(taskIdOf(t));
 
-  const lost = [...beforeIds].filter((x) => !afterIds.has(x));
-  const added = [...afterIds].filter((x) => !beforeIds.has(x));
-  assert.equal(lost.length, 0, label + ' 丢了：' + lost.join('、'));
-  assert.equal(added.length, 0, label + ' 多出：' + added.join('、'));
+  const count = (arr) => {
+    const m = new Map();
+    for (const x of arr) m.set(x, (m.get(x) || 0) + 1);
+    return m;
+  };
+
+  const mb = count(before);
+  const ma = count(afterList);
+
+  // 1. 总数必须相等
+  assert.equal(
+    afterList.length,
+    before.length,
+    label + " 任务总数变了：" + before.length + " → " + afterList.length,
+  );
+
+  // 2. 每个 id 的出现次数必须完全一致（这一条就能抓住重复）
+  const dup = [];
+  const lost = [];
+  const extra = [];
+  for (const [id, n] of mb) {
+    const got = ma.get(id) || 0;
+    if (got === 0) lost.push(id);
+    else if (got > n) dup.push(id + "×" + got);
+    else if (got < n) lost.push(id + "（应有" + n + "，只有" + got + "）");
+  }
+  for (const [id] of ma) if (!mb.has(id)) extra.push(id);
+
+  assert.equal(dup.length, 0, label + " 出现重复：" + dup.join("、"));
+  assert.equal(lost.length, 0, label + " 丢了：" + lost.join("、"));
+  assert.equal(extra.length, 0, label + " 多出：" + extra.join("、"));
 }
 
 /** 重排后，每个打卡记录指向的任务内容必须和重排前一致 */
@@ -996,6 +1035,191 @@ test('打卡指向在多次重排后仍正确', () => {
     assert.ok(t, key + ' 指向的任务不见了');
     assert.equal(t.content, before.get(key), key + ' 打卡错位');
   }
+});
+
+/* ================= R6. 严格多重集合守恒（A–I 九项场景） ================= */
+
+section('R6. 多重集合守恒：每个任务实例恰好出现一次');
+
+/** 三日 A–I：3 天各 3 个任务 */
+function mkAtoI() {
+  const days = [
+    ['2026-12-21', ['A', 'B', 'C']],
+    ['2026-12-22', ['D', 'E', 'F']],
+    ['2026-12-23', ['G', 'H', 'I']],
+  ];
+  return {
+    goal: {
+      title: 't', goal_type: 'exam', total_days: 5, start_date: '2026-12-21',
+      workday_hours: 1, weekend_hours: 1, disabled_weekdays: [], disabled_dates: [],
+      weak_points: [], ability: 3,
+    },
+    points: 'ABCDEFGHI'.split('').map((ch) => ({ id: 'p' + ch, title: ch })),
+    load_factor: 1,
+    days: [
+      ...days.map(([date, letters]) => ({
+        date, disabled: false, available_hours: 1, capacity_hours: 0.9, used_hours: 0.9,
+        tasks: letters.map((ch) => ({
+          id: 'p' + ch + '#learn',
+          kind: 'learn',
+          content: ch,
+          estimated_hours: 0.3,
+        })),
+      })),
+      { date: '2026-12-24', disabled: false, available_hours: 1, capacity_hours: 0.9, used_hours: 0, tasks: [] },
+      { date: '2026-12-25', disabled: false, available_hours: 1, capacity_hours: 0.9, used_hours: 0, tasks: [] },
+    ],
+    stats: {},
+  };
+}
+
+/** 原始 9 个 id 的数组（保留重复，供多重集合比较） */
+function idsOf(plan) {
+  return plan.days.flatMap((d) => d.tasks.map((t) => taskIdOf(t)));
+}
+
+/** 汇总重排后的全部任务 id（days + leftover） */
+function afterIds(after) {
+  const list = [];
+  for (const d of after.days) for (const t of d.tasks) list.push(taskIdOf(t));
+  for (const t of after.pending_leftover || []) list.push(taskIdOf(t));
+  return list;
+}
+
+function multiset(arr) {
+  const m = new Map();
+  for (const x of arr) m.set(x, (m.get(x) || 0) + 1);
+  return m;
+}
+
+function assertMultisetEqual(beforeList, afterList, label) {
+  // 总数相同
+  assert.equal(
+    afterList.length,
+    beforeList.length,
+    label + ' 总数变了：' + beforeList.length + ' → ' + afterList.length,
+  );
+
+  const mb = multiset(beforeList);
+  const ma = multiset(afterList);
+
+  // 每个 id 次数完全相同（这一条抓重复）
+  const bad = [];
+  for (const [id, n] of mb) {
+    const got = ma.get(id) || 0;
+    if (got !== n) bad.push(id + ' 应 ' + n + ' 次，实际 ' + got + ' 次');
+  }
+  for (const [id] of ma) if (!mb.has(id)) bad.push(id + ' 是凭空多出的');
+
+  assert.equal(bad.length, 0, label + '：' + bad.join('；'));
+}
+
+test('A–I：B 打卡后 leftover 只有真正没排下的，不含冻结日任务', () => {
+  const plan = mkAtoI();
+  const statusOf = new Map([['2026-12-21#1', 'done']]); // B
+  const after = applyScaleLoad(plan, '2026-12-21', 0.6, { statusOf, editedHours: new Map() });
+
+  // 冻结日仍然完整
+  const frozen = after.days.find((d) => d.date === '2026-12-21');
+  assert.equal(frozen.frozen, true, '12-21 应被冻结');
+  assert.deepEqual(
+    frozen.tasks.map((t) => t.content),
+    ['A', 'B', 'C'],
+    '冻结日任务被改动',
+  );
+
+  // leftover 里不能出现 A 或 C（它们还在冻结日原位）
+  const leftContents = (after.pending_leftover || []).map((t) => t.content);
+  assert.ok(!leftContents.includes('A'), 'leftover 里不该有 A（它在冻结日原位）');
+  assert.ok(!leftContents.includes('C'), 'leftover 里不该有 C（它在冻结日原位）');
+});
+
+test('A–I：9 项多重集合完全守恒（B 打卡 0.6 负荷）', () => {
+  const plan = mkAtoI();
+  const before = idsOf(plan);
+  const statusOf = new Map([['2026-12-21#1', 'done']]);
+  const after = applyScaleLoad(plan, '2026-12-21', 0.6, { statusOf, editedHours: new Map() });
+
+  assert.equal(before.length, 9, '原始应有 9 项');
+  assertMultisetEqual(before, afterIds(after), 'B打卡0.6');
+});
+
+test('A–I：多负荷下都严格守恒', () => {
+  for (const f of [0.2, 0.5, 0.6, 0.8, 1]) {
+    const plan = mkAtoI();
+    const before = idsOf(plan);
+    const after = applyScaleLoad(plan, '2026-12-21', f, {
+      statusOf: new Map(),
+      editedHours: new Map(),
+    });
+    assertMultisetEqual(before, afterIds(after), '负荷' + f);
+  }
+});
+
+test('A–I：多打卡组合下严格守恒', () => {
+  const combos = [
+    { label: 'A+C已处理', map: new Map([['2026-12-21#0', 'done'], ['2026-12-21#2', 'skipped']]) },
+    { label: '首日+次日', map: new Map([['2026-12-21#1', 'done'], ['2026-12-22#1', 'done']]) },
+    { label: '全部三天都有', map: new Map([['2026-12-21#1', 'done'], ['2026-12-22#2', 'done'], ['2026-12-23#0', 'done']]) },
+  ];
+
+  for (const combo of combos) {
+    const plan = mkAtoI();
+    const before = idsOf(plan);
+    const after = applyScaleLoad(plan, '2026-12-21', 0.5, {
+      statusOf: combo.map,
+      editedHours: new Map(),
+    });
+    assertMultisetEqual(before, afterIds(after), combo.label);
+  }
+});
+
+test('A–I：连续多次重排仍严格守恒', () => {
+  const plan = mkAtoI();
+  const before = idsOf(plan);
+  const statusOf = new Map([['2026-12-21#1', 'done']]);
+
+  let p = plan;
+  for (const f of [0.6, 0.8, 0.5, 0.9]) {
+    p = applyScaleLoad(p, '2026-12-21', f, { statusOf, editedHours: new Map() });
+  }
+  assertMultisetEqual(before, afterIds(p), '四次重排');
+});
+
+test('frozen_pending 只做统计，不重复进 leftover', () => {
+  const plan = mkAtoI();
+  const statusOf = new Map([['2026-12-21#1', 'done']]);
+  const after = applyScaleLoad(plan, '2026-12-21', 0.6, { statusOf, editedHours: new Map() });
+
+  // A 和 C 在冻结日原位、没打卡 → 记入 frozen_pending
+  assert.equal(after.frozen_pending, 2, 'frozen_pending 应为 2（A 和 C）');
+
+  const frozenNames = (after.frozen_pending_tasks || []).map((t) => t.content).sort();
+  assert.deepEqual(frozenNames, ['A', 'C'], 'frozen_pending_tasks 应是 A、C');
+
+  // 而 leftover 里一个都不能有
+  const leftIds = (after.pending_leftover || []).map((t) => taskIdOf(t));
+  for (const name of ['A', 'C']) {
+    assert.ok(
+      !leftIds.some((id) => id === 'p' + name + '#learn'),
+      'leftover 里不该有 ' + name,
+    );
+  }
+});
+
+test('冻结日未打卡任务下次重排不会多出一份', () => {
+  const plan = mkAtoI();
+  const before = idsOf(plan);
+  const statusOf = new Map([['2026-12-21#1', 'done']]);
+
+  const r1 = applyScaleLoad(plan, '2026-12-21', 0.6, { statusOf, editedHours: new Map() });
+  assertMultisetEqual(before, afterIds(r1), '第一次');
+
+  const r2 = applyScaleLoad(r1, '2026-12-21', 0.8, { statusOf, editedHours: new Map() });
+  assertMultisetEqual(before, afterIds(r2), '第二次');
+
+  const r3 = applyScaleLoad(r2, '2026-12-21', 0.5, { statusOf, editedHours: new Map() });
+  assertMultisetEqual(before, afterIds(r3), '第三次');
 });
 
 /* ---------------- 汇总 ---------------- */
