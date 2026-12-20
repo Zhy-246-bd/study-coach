@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -71,6 +71,8 @@ const TABS = [
 export default function TabBar() {
   const path = usePathname() || '/';
   if (path === '/login') return null;
+  // 专注页要干净：不留导航栏
+  if (path.startsWith('/focus')) return null;
 
   return (
     <nav className="tabbar">

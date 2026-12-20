@@ -4639,3 +4639,205 @@ button.primary {
 @media (max-width: 380px) {
   .sb-mates { display: none; }
 }
+/* ================= 专注页 ================= */
+.focus {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: #fff;
+  transition: background 0.6s ease;
+}
+
+/* 四套背景：低饱和渐变，不抢注意力 */
+.focus-dawn {
+  background:
+    radial-gradient(120% 80% at 50% 0%, #f6d9c4 0%, transparent 55%),
+    linear-gradient(170deg, #b8c6d9 0%, #d9c3c0 45%, #e8d5c8 100%);
+}
+.focus-dusk {
+  background:
+    radial-gradient(110% 70% at 30% 10%, #e5b9a8 0%, transparent 60%),
+    linear-gradient(165deg, #7a8098 0%, #9d8598 50%, #c9a294 100%);
+}
+.focus-forest {
+  background:
+    radial-gradient(120% 80% at 70% 0%, #cddcc8 0%, transparent 60%),
+    linear-gradient(170deg, #7d9483 0%, #6b8377 45%, #9aab9a 100%);
+}
+.focus-ink {
+  background:
+    radial-gradient(120% 80% at 50% 0%, #3c4551 0%, transparent 60%),
+    linear-gradient(170deg, #1b1f26 0%, #232a33 50%, #2d3540 100%);
+}
+
+/* 一层很淡的光晕，让背景不死板 */
+.focus-glow {
+  position: absolute;
+  inset: -20%;
+  background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.28), transparent 58%);
+  animation: focus-breathe 14s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes focus-breathe {
+  0%, 100% { transform: scale(1); opacity: 0.9; }
+  50% { transform: scale(1.12); opacity: 0.62; }
+}
+
+.focus-top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: max(20px, env(safe-area-inset-top)) 22px 0;
+}
+.focus-clock { display: flex; flex-direction: column; gap: 2px; }
+.fc-time {
+  font-size: 34px;
+  line-height: 1;
+  font-family: var(--font-serif);
+  letter-spacing: 0.01em;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.16);
+}
+.fc-date {
+  font-size: 12px;
+  opacity: 0.72;
+  font-family: var(--font-hand);
+  letter-spacing: 0.04em;
+}
+.focus-exit {
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(6px);
+  color: #fff;
+  border-radius: 999px;
+  padding: 6px 15px;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.focus-main {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 0 26px;
+  text-align: center;
+}
+
+.focus-elapsed {
+  margin: 0;
+  font-size: 68px;
+  line-height: 1;
+  font-family: var(--font-serif);
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 4px 26px rgba(0, 0, 0, 0.2);
+}
+.focus-invite {
+  margin: 0;
+  font-size: 17px;
+  font-family: var(--font-serif);
+  letter-spacing: 0.03em;
+  opacity: 0.92;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.16);
+}
+.focus-today { margin: 0; font-size: 13px; opacity: 0.68; }
+.focus-remaining { margin: 0; font-size: 13.5px; opacity: 0.78; }
+.focus-mates {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  opacity: 0.8;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(4px);
+}
+
+.focus-start,
+.focus-end {
+  margin-top: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.9);
+  color: #2a2420;
+  border-radius: 999px;
+  padding: 13px 46px;
+  font: inherit;
+  font-size: 15.5px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  box-shadow: 0 8px 26px -10px rgba(0, 0, 0, 0.4);
+}
+.focus-end {
+  background: transparent;
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.55);
+  box-shadow: none;
+}
+.focus-start:disabled, .focus-end:disabled { opacity: 0.6; }
+
+.focus-bottom {
+  position: relative;
+  z-index: 2;
+  padding: 0 22px max(26px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+/* 背景选择：四个小圆点 */
+.focus-picker { display: flex; gap: 10px; }
+.fb-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+  padding: 0;
+}
+.fb-dot.on {
+  border-color: #fff;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
+
+/* 环境音 */
+.focus-sounds { display: flex; gap: 8px; }
+.fs-chip {
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(6px);
+  color: #fff;
+  border-radius: 999px;
+  padding: 6px 15px;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.fs-chip.on {
+  background: rgba(255, 255, 255, 0.92);
+  color: #2a2420;
+  border-color: transparent;
+  font-weight: 600;
+}
+
+/* 自习条的整条点击区 */
+.sb-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+}

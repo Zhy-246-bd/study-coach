@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -16,6 +16,7 @@ const LINKS = [
 
 export default function DesktopNav() {
   const path = usePathname() || '/';
+  if (path.startsWith('/focus')) return null;
   if (path === '/login') return null;
 
   return (

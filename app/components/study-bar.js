@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { postJSON } from '@/lib/fetcher';
 
 /**
@@ -26,6 +27,7 @@ export default function StudyBar() {
   /** 正在自习的搭子：[{ name, minutes }]，最多取前三个人 */
   const [mates, setMates] = useState([]);
   const pingRef = useRef(null);
+  const path = usePathname() || '/';
 
   // 初次进入：问一下是不是已经在学了（换页/刷新不该丢状态）
   useEffect(() => {
@@ -149,10 +151,17 @@ export default function StudyBar() {
   }, []);
 
   if (!ready) return null;
+  // 专注页里有自己的控制，不再叠加一条
+  if (path.startsWith('/focus')) return null;
 
   const elapsed = session ? Math.max(0, Math.floor((now - new Date(session.startedAt).getTime()) / 1000)) : 0;
   const mm = String(Math.floor(elapsed / 60)).padStart(2, '0');
   const ss = String(elapsed % 60).padStart(2, '0');
+
+  // 点条子进专注页，不直接开始——专注页里才是完整的学习空间
+  const openFocus = () => {
+    window.location.href = '/focus';
+  };
 
   return (
     <>
@@ -164,23 +173,25 @@ export default function StudyBar() {
 
       {session ? (
         <div className="study-bar on">
-          <span className="sb-dot" aria-hidden />
-          <span className="sb-time">{mm}:{ss}</span>
-          <span className="sb-label">自习中</span>
-          {/* 有人一起学的时候把名字带上，这是"一起"的关键 */}
-          {mates.length > 0 && (
-            <span className="sb-mates">
-              {mates.length === 1
-                ? `${mates[0].name} 也在学`
-                : `还有 ${mates.length} 个人在学`}
-            </span>
-          )}
+          <button type="button" className="sb-main" onClick={openFocus} title="进入专注页">
+            <span className="sb-dot" aria-hidden />
+            <span className="sb-time">{mm}:{ss}</span>
+            <span className="sb-label">自习中</span>
+            {/* 有人一起学的时候把名字带上，这是"一起"的关键 */}
+            {mates.length > 0 && (
+              <span className="sb-mates">
+                {mates.length === 1
+                  ? `${mates[0].name} 也在学`
+                  : `还有 ${mates.length} 个人在学`}
+              </span>
+            )}
+          </button>
           <button type="button" className="sb-end" onClick={end} disabled={busy}>
             {busy ? '…' : '结束'}
           </button>
         </div>
       ) : (
-        <button type="button" className="study-bar idle" onClick={start} disabled={busy}>
+        <button type="button" className="study-bar idle" onClick={openFocus}>
           <span className="sb-icon" aria-hidden />
           <span className="sb-label">开始自习</span>
           {todayMinutes > 0 && <span className="sb-today">今天 {todayMinutes} 分钟</span>}
