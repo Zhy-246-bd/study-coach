@@ -21,14 +21,27 @@ object ReminderScheduler {
     private const val WORK_NAME = "daily-remind"
     const val REMIND_HOUR = 20
 
-    /** 排一个每天 20:00 的周期任务 */
+    /** 读设置里的提醒时间（HH:MM），没设就默认 20:00 */
+    private fun remindTime(context: Context): Pair<Int, Int> {
+        val raw = Store(context).getSetting("set_remind_time", "")
+        val m = Regex("^(\\d{1,2}):(\\d{2})$").find(raw)
+        if (m != null) {
+            val h = m.groupValues[1].toIntOrNull()
+            val mi = m.groupValues[2].toIntOrNull()
+            if (h != null && mi != null && h in 0..23 && mi in 0..59) return h to mi
+        }
+        return REMIND_HOUR to 0
+    }
+
+    /** 排一个每天在设置时间的周期任务（默认 20:00） */
     fun schedule(context: Context) {
         NotificationTray.ensureChannel(context)
 
+        val (h, m) = remindTime(context)
         val now = Calendar.getInstance()
         val target = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, REMIND_HOUR)
-            set(Calendar.MINUTE, 0)
+            set(Calendar.HOUR_OF_DAY, h)
+            set(Calendar.MINUTE, m)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }

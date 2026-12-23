@@ -1,7 +1,8 @@
 node_modules
 .next
 out
-data
+/data/
+# Android 的 .../src/main/kotlin/.../data/ 不是 Web 的数据库目录，别一起忽略
 .npm-cache
 .env*
 !.env.example

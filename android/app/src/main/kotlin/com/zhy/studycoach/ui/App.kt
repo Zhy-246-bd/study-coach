@@ -49,13 +49,21 @@ private enum class MePage { Root, Pet, PetChat, Profile, Buddies, Chat, Qr, Scan
 
 @Composable
 fun StudyCoachApp(vm: AppVm = viewModel()) {
-    StudyCoachTheme {
+    // 外观设置：light / dark / system
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val darkTheme = when (vm.settings.theme) {
+        "dark" -> true
+        "light" -> false
+        else -> systemDark
+    }
+
+    StudyCoachTheme(darkTheme = darkTheme) {
         if (!vm.loggedIn) {
             LoginScreen(vm)
             return@StudyCoachTheme
         }
 
-        // 底部导航当前选中项：0 今天 / 1 计划 / 2 统计 / 3 我的
+        // 底部导航当前选中项：0 今天 / 1 计划 / 2 搭子 / 3 我的
         var tab by remember { mutableStateOf(0) }
 
         // 进入主界面后同步一次云端：补推离线期间的打卡、拉网页端新建的计划。
@@ -66,6 +74,7 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
                 vm.refresh()
                 vm.syncAll(silent = true)
                 vm.loadAdvice()
+                vm.pullSettings()
             }
         }
 

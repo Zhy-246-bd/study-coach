@@ -1,115 +1,632 @@
-﻿package com.zhy.studycoach.ui
+package com.zhy.studycoach.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.zhy.studycoach.notify.ReminderScheduler
+import androidx.compose.ui.unit.sp
+import com.zhy.studycoach.data.AppSettings
+import com.zhy.studycoach.data.Store
 
+/**
+ * 设置页（7 组）。
+ *
+ * 分组：账户 / 学习偏好 / 卷卷 / 外观 / 隐私 / 数据管理 / 关于
+ * 每项改动都立刻落本地（settings 表）并同步云端 /api/settings。
+ */
 @Composable
 fun SettingsScreen(vm: AppVm) {
-    val ctx = LocalContext.current
-    var name by remember { mutableStateOf(vm.nickname) }
-    var base by remember { mutableStateOf(vm.remote.baseUrl) }
+    @Suppress("UNUSED_VARIABLE") val bump = vm.version
+    val s = vm.settings
+
+    // 进入设置页先拉一次云端设置（离线时拉不到就用本地缓存）
+    LaunchedEffect(Unit) { vm.pullSettings() }
+
+    var nickname by remember { mutableStateOf(vm.nickname) }
+    var quietDialog by remember { mutableStateOf(false) }
+    var remindDialog by remember { mutableStateOf(false) }
+    var focusDialog by remember { mutableStateOf(false) }
+    var budgetDialog by remember { mutableStateOf(false) }
+    var memoryDialog by remember { mutableStateOf(false) }
+    var exportToast by remember { mutableStateOf<String?>(null) }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text("设置", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-
-        Card {
-            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Text("昵称", fontWeight = FontWeight.Medium)
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it.take(12) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        /* ============ 账户 ============ */
+        SectionTitle("账户")
+        SettingsCard {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Avatar(
+                    name = vm.nickname,
+                    size = 44.dp,
                 )
-                Button(onClick = { vm.setName(name) }) { Text("保存") }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "昵称",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = nickname,
+                        onValueChange = { nickname = it.take(16) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                TextButton(
+                    onClick = { vm.setName(nickname.trim()) },
+                    enabled = nickname.trim().isNotEmpty() && nickname.trim() != vm.nickname,
+                ) { Text("保存", fontSize = 13.sp) }
+            }
+            Divider()
+            SettingsRow("账户信息", tail = vm.profile?.let { it.phone.ifBlank { it.code } } ?: "查看") {}
+            Divider()
+            SettingsRow("退出登录", tint = MaterialTheme.colorScheme.error) {
+                vm.logout()
             }
         }
 
-        Card {
+        /* ============ 学习偏好 ============ */
+        SectionTitle("学习偏好")
+        SettingsCard {
+            SettingsRow(
+                "每日学习目标",
+                tail = "${s.dailyBudget} 小时",
+                onClick = { budgetDialog = true },
+            )
+            Divider()
+            SettingsRow(
+                "学习提醒",
+                tail = s.remindTime,
+                onClick = { remindDialog = true },
+            )
+            Divider()
+            SettingsRow(
+                "专注时长",
+                tail = "${s.focusMinutes} 分钟",
+                onClick = { focusDialog = true },
+            )
+            Divider()
+            SettingsRow(
+                "休息时长",
+                tail = "${s.breakMinutes} 分钟",
+                onClick = {
+                    // 简单循环：5 → 10 → 15 → 5
+                    val next = when (s.breakMinutes) { 5 -> 10; 10 -> 15; else -> 5 }
+                    vm.updateSettings { it.copy(breakMinutes = next) }
+                },
+            )
+        }
+
+        /* ============ 卷卷 ============ */
+        SectionTitle("卷卷")
+        SettingsCard {
+            SwitchRow("主动提醒", s.petProactive, "学得久了、该开始了会提醒你") {
+                vm.updateSettings { s -> s.copy(petProactive = it) }
+            }
+            Divider()
+            SettingsRow(
+                "免打扰时段",
+                tail = "%02d:00 - %02d:00".format(s.petQuietStart, s.petQuietEnd),
+                onClick = { quietDialog = true },
+            )
+            Divider()
+            SwitchRow("悬浮显示", s.petFloat, "在右下角显示猫头鹰") {
+                vm.updateSettings { s -> s.copy(petFloat = it) }
+            }
+            Divider()
+            SwitchRow("AI 记忆", s.petMemory, "让我记住你的学习习惯") {
+                vm.updateSettings { s -> s.copy(petMemory = it) }
+            }
+            Divider()
+            SettingsRow("查看 AI 记忆", tail = "看看卷卷记住了什么") {
+                vm.loadMemories()
+                memoryDialog = true
+            }
+            Divider()
+            SettingsRow("清空 AI 记忆", tint = MaterialTheme.colorScheme.error) {
+                vm.forgetAllMemory()
+            }
+        }
+
+        /* ============ 外观 ============ */
+        SectionTitle("外观")
+        SettingsCard {
             Row(
                 Modifier.fillMaxWidth().padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text("每天提醒打卡", fontWeight = FontWeight.Medium)
-                    Text(
-                        "晚上 8 点发一条通知（系统通知，离线也生效）",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                Switch(
-                    checked = vm.remindOn,
-                    onCheckedChange = { on ->
-                        vm.setRemind(on)
-                        if (on) ReminderScheduler.schedule(ctx) else ReminderScheduler.cancel(ctx)
-                    },
+                Text("主题", fontSize = 15.sp, modifier = Modifier.weight(1f))
+                SegmentedTheme(
+                    current = s.theme,
+                    onPick = { vm.updateSettings { s -> s.copy(theme = it) } },
                 )
             }
         }
 
-        Card {
-            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Text("AI 服务地址", fontWeight = FontWeight.Medium)
+        /* ============ 隐私 ============ */
+        SectionTitle("隐私")
+        SettingsCard {
+            SwitchRow("搭子能看到我的学习状态", s.showStatus, "是否在学、今天做了几项") {
+                vm.updateSettings { s -> s.copy(showStatus = it) }
+            }
+            Divider()
+            SwitchRow("搭子能看到学习时长", s.showHours, "今天学了多久") {
+                vm.updateSettings { s -> s.copy(showHours = it) }
+            }
+            Divider()
+            SwitchRow("搭子能看到我刚完成的任务", s.showTask, "具体任务内容（默认关）") {
+                vm.updateSettings { s -> s.copy(showTask = it) }
+            }
+        }
+
+        /* ============ 数据管理 ============ */
+        SectionTitle("数据管理")
+        SettingsCard {
+            SettingsRow(
+                "同步状态",
+                tail = vm.lastSync?.let {
+                    if (it.ok) {
+                        val some = it.plansAdded > 0 || it.plansUpdated > 0 || it.plansRemoved > 0
+                        if (some) "已同步" else "已是最新"
+                    } else "同步失败"
+                } ?: "还没同步",
+            ) {
+                vm.syncAll()
+            }
+            Divider()
+            SettingsRow("学习记录导出", tail = if (vm.exportBusy) "导出中…" else "JSON") {
+                vm.exportData { path -> exportToast = "已导出到 $path" }
+            }
+        }
+        vm.exportResult?.let { r ->
+            Text(
+                r,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+
+        /* ============ 关于 ============ */
+        SectionTitle("关于")
+        SettingsCard {
+            SettingsRow("版本", tail = "v${appVersionName()}") {}
+            Divider()
+            SettingsRow("问题反馈", tail = "联系开发者") {
+                // 这里只放一个占位，后续可以接邮件/链接
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "学习教练 · 数据存在手机本地，同步到云端后可跨设备使用",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+        )
+        Spacer(Modifier.height(24.dp))
+    }
+
+    /* ---------- 弹窗 ---------- */
+    if (memoryDialog) {
+        MemoryDialog(
+            vm = vm,
+            onDismiss = { memoryDialog = false },
+        )
+    }
+        if (quietDialog) {
+        QuietDialog(
+            start = s.petQuietStart,
+            end = s.petQuietEnd,
+            onDismiss = { quietDialog = false },
+            onConfirm = { a, b ->
+                vm.updateSettings { it.copy(petQuietStart = a, petQuietEnd = b) }
+                quietDialog = false
+            },
+        )
+    }
+    if (remindDialog) {
+        TimeDialog(
+            title = "学习提醒时间",
+            current = s.remindTime,
+            onDismiss = { remindDialog = false },
+            onConfirm = { t ->
+                vm.updateSettings { it.copy(remindTime = t) }
+                remindDialog = false
+            },
+        )
+    }
+    if (focusDialog) {
+        NumberDialog(
+            title = "专注时长（分钟）",
+            current = s.focusMinutes,
+            min = 5, max = 180, step = 5,
+            onDismiss = { focusDialog = false },
+            onConfirm = { v ->
+                vm.updateSettings { it.copy(focusMinutes = v) }
+                focusDialog = false
+            },
+        )
+    }
+    if (budgetDialog) {
+        NumberDialog(
+            title = "每天目标（小时）",
+            current = s.dailyBudget.toInt().coerceAtLeast(1),
+            min = 1, max = 16, step = 1,
+            onDismiss = { budgetDialog = false },
+            onConfirm = { v ->
+                vm.updateSettings { it.copy(dailyBudget = v.toDouble()) }
+                budgetDialog = false
+            },
+        )
+    }
+}
+
+/* ---------------- 小组件 ---------------- */
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp),
+    )
+}
+
+@Composable
+private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Column(content = content)
+    }
+}
+
+@Composable
+private fun Divider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        thickness = 1.dp,
+        color = MaterialTheme.colorScheme.outlineVariant,
+    )
+}
+
+@Composable
+private fun SettingsRow(
+    label: String,
+    tail: String? = null,
+    tint: androidx.compose.ui.graphics.Color? = null,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            fontSize = 15.sp,
+            color = tint ?: MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        if (tail != null) {
+            Text(
+                tail,
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.width(4.dp))
+        }
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    label: String,
+    checked: Boolean,
+    desc: String? = null,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, fontSize = 15.sp)
+            if (desc != null) {
                 Text(
-                    "生成计划时调用这个地址（只用来调大模型，计划和打卡都在本地）",
-                    style = MaterialTheme.typography.bodySmall,
+                    desc,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 1.dp),
                 )
-                OutlinedTextField(
-                    value = base,
-                    onValueChange = { base = it },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                )
-                Button(onClick = { vm.remote.baseUrl = base }) { Text("保存地址") }
             }
         }
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
 
-        Card {
-            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Text("账号", fontWeight = FontWeight.Medium)
-                TextButton(onClick = { vm.logout() }) { Text("退出登录") }
-            }
-        }
-
-        Card {
-            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Text("关于", fontWeight = FontWeight.Medium)
+@Composable
+private fun SegmentedTheme(current: String, onPick: (String) -> Unit) {
+    val options = listOf("light" to "浅色", "dark" to "深色", "system" to "系统")
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(3.dp),
+    ) {
+        options.forEach { (key, label) ->
+            val on = current == key
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (on) MaterialTheme.colorScheme.surface else androidx.compose.ui.graphics.Color.Transparent)
+                    .clickable { onPick(key) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
                 Text(
-                    "学习教练 · 本地版\n" +
-                        "计划、打卡、统计都存在手机本地数据库（4 张表）；\n" +
-                        "只有「生成计划」需要联网调用 AI。\n" +
-                        "断网时照样能看计划、打卡、看统计。",
-                    style = MaterialTheme.typography.bodySmall,
+                    label,
+                    fontSize = 12.sp,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                 )
             }
         }
     }
+}
+
+/* ---------------- 弹窗 ---------------- */
+
+@Composable
+private fun TimeDialog(
+    title: String,
+    current: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var text by remember { mutableStateOf(current) }
+    val valid = Regex("^([01]?\\d|2[0-3]):[0-5]\\d$").matches(text.trim())
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontSize = 16.sp) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(5) },
+                    singleLine = true,
+                    label = { Text("HH:MM") },
+                    isError = !valid,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                if (!valid) {
+                    Text(
+                        "格式是 08:30",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val t = text.trim()
+                val hh = t.substringBefore(":").padStart(2, '0')
+                onConfirm("$hh:${t.substringAfter(":")}")
+            }, enabled = valid) { Text("保存") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+@Composable
+private fun QuietDialog(
+    start: Int,
+    end: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int, Int) -> Unit,
+) {
+    var s by remember { mutableStateOf(start) }
+    var e by remember { mutableStateOf(end) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("免打扰时段", fontSize = 16.sp) },
+        text = {
+            Column {
+                Text(
+                    "这段时间内卷卷不会主动提醒你",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("从", fontSize = 14.sp, modifier = Modifier.width(28.dp))
+                    Stepper((0..23), s) { s = it }
+                    Text("到", fontSize = 14.sp, modifier = Modifier.padding(start = 12.dp, end = 8.dp))
+                    Stepper((0..23), e) { e = it }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (s == e) "开始和结束一样 → 不生效"
+                    else "跨零点的时段也支持（比如 23:00 → 07:00）",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(s, e) }, enabled = s != e) { Text("保存") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+@Composable
+private fun NumberDialog(
+    title: String,
+    current: Int,
+    min: Int,
+    max: Int,
+    step: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit,
+) {
+    var v by remember { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontSize = 16.sp) },
+        text = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Stepper((min..max), v, step = step) { v = it }
+                Spacer(Modifier.width(12.dp))
+                Text("$v", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        confirmButton = { Button(onClick = { onConfirm(v) }) { Text("保存") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+/** 加减步进器 */
+@Composable
+private fun Stepper(range: IntRange, value: Int, step: Int = 1, onChange: (Int) -> Unit) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextButton(
+            onClick = { onChange((value - step).coerceIn(range.first, range.last)) },
+            contentPadding = PaddingValues(0.dp),
+            modifier = Modifier.size(32.dp),
+        ) { Text("-", fontSize = 16.sp) }
+        Text(
+            value.toString().padStart(2, '0'),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.width(34.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        TextButton(
+            onClick = { onChange((value + step).coerceIn(range.first, range.last)) },
+            contentPadding = PaddingValues(0.dp),
+            modifier = Modifier.size(32.dp),
+        ) { Text("+", fontSize = 16.sp) }
+    }
+}
+
+/** 头像占位：首字色块（真头像用 Avatar 组件，这里带个 size 参数） */
+@Composable
+private fun Avatar(name: String, size: androidx.compose.ui.unit.Dp) {
+    Box(
+        Modifier
+            .size(size)
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            name.take(1).ifBlank { "学" },
+            fontSize = (size.value / 2.4).sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+    }
+}
+/** 版本号：从 PackageManager 读，不依赖 BuildConfig（避免生成 Java 源文件） */
+@Composable
+private fun appVersionName(): String {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    return remember {
+        runCatching {
+            ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "1.0"
+        }.getOrDefault("1.0")
+    }
+}
+/* ---------------- AI 记忆弹窗 ---------------- */
+
+@Composable
+private fun MemoryDialog(vm: AppVm, onDismiss: () -> Unit) {
+    @Suppress("UNUSED_VARIABLE") val bump = vm.version
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("AI 记忆", fontSize = 16.sp) },
+        text = {
+            Column(Modifier.heightIn(max = 380.dp)) {
+                if (vm.memoryLoading) {
+                    Text("正在读…", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else if (vm.memories.isEmpty()) {
+                    Text(
+                        "卷卷还没有记住什么。多学几天，它会开始记录你的习惯。",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        vm.memories.forEach { m ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        "[" + m.label + "] " + m.text,
+                                        fontSize = 13.sp,
+                                        lineHeight = 18.sp,
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { vm.forgetMemory(m.id) },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                ) {
+                                    Text("删除", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+    )
 }

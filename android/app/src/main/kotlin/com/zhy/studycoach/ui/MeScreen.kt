@@ -22,6 +22,9 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -124,6 +127,12 @@ fun MeScreen(
             }
         }
 
+        // ---------- 个人中心统计 ----------
+        //
+        // 真实数据来自 /api/me/stats：累计时长、任务完成、连续天数、
+        // 最近 8 周学习日历。拉不到时用本地数据兜底。
+        ProfileStatsBlock(vm)
+
         // ---------- 入口列表 ----------
         Card(Modifier.fillMaxWidth()) {
             Column {
@@ -212,5 +221,158 @@ private fun MeRow(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp),
         )
+    }
+}
+/* ================= 个人中心统计 ================= */
+
+/**
+ * 统计块：累计学习时长、任务完成、连续学习天数、最近 8 周学习日历。
+ *
+ * 优先用云端 /api/me/stats（真实数据）；拿不到就用本地兜底（不显示错误）。
+ */
+@Composable
+private fun ProfileStatsBlock(vm: AppVm) {
+    @Suppress("UNUSED_VARIABLE") val bump = vm.version
+    LaunchedEffect(Unit) { vm.loadProfileStats() }
+
+    val stats = vm.profileStats
+    val totals = stats?.optJSONObject("learning")
+    val tasks = stats?.optJSONObject("tasks")
+    val streak = stats?.optInt("streak") ?: 0
+    val totalHours = totals?.optDouble("hours") ?: 0.0
+    val totalMinutes = totals?.optInt("minutes") ?: 0
+    val activeDays = totals?.optInt("activeDays") ?: 0
+    val done = tasks?.optInt("done") ?: 0
+    val total = tasks?.optInt("total") ?: 0
+    val percent = tasks?.optInt("percent") ?: 0
+    val todayDone = tasks?.optInt("todayDone") ?: 0
+    val todayTotal = tasks?.optInt("todayTotal") ?: 0
+    val weeks = stats?.optJSONArray("weeks")
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            // 四格数字
+            Row(Modifier.fillMaxWidth()) {
+                StatCell(
+                    Modifier.weight(1f),
+                    value = if (totalHours >= 1) "%.1f".format(totalHours) else "${totalMinutes}",
+                    unit = if (totalHours >= 1) "小时" else "分钟",
+                    label = "累计学习",
+                )
+                StatCell(Modifier.weight(1f), value = "$done", unit = "/ $total", label = "任务完成")
+                StatCell(Modifier.weight(1f), value = "$streak", unit = "天", label = "连续学习")
+                StatCell(Modifier.weight(1f), value = "$activeDays", unit = "天", label = "有学习")
+            }
+
+            if (todayTotal > 0) {
+                HorizontalDivider(Modifier.padding(vertical = 10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "今天",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(34.dp),
+                    )
+                    LinearProgressIndicator(
+                        progress = { if (todayTotal == 0) 0f else todayDone.toFloat() / todayTotal },
+                        modifier = Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(999.dp)),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.primaryContainer,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "$todayDone / $todayTotal",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            // 最近 8 周学习日历
+            if (weeks != null && weeks.length() > 0) {
+                HorizontalDivider(Modifier.padding(vertical = 10.dp))
+                Text(
+                    "最近 8 周",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+
+                // 按周分列：每列 7 天
+                val list = (0 until weeks.length()).mapNotNull { i ->
+                    weeks.optJSONObject(i)?.let { it.optString("date") to it.optInt("minutes") }
+                }
+                val cols = list.chunked(7)
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    cols.forEach { week ->
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            week.forEach { (_, m) ->
+                                Box(
+                                    Modifier
+                                        .size(14.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(calendarColor(m)),
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("少", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(4.dp))
+                    listOf(0, 15, 60, 120, 240).forEach { m ->
+                        Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(calendarColor(m)))
+                        Spacer(Modifier.width(3.dp))
+                    }
+                    Text("多", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatCell(modifier: Modifier, value: String, unit: String, label: String) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                value,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (unit.isNotBlank()) {
+                Text(
+                    " ",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 2.dp),
+                )
+            }
+        }
+        Text(
+            label,
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+/** 学习日历格子颜色：分钟数越多越深（用低饱和绿） */
+@Composable
+private fun calendarColor(minutes: Int): androidx.compose.ui.graphics.Color {
+    val scheme = MaterialTheme.colorScheme
+    return when {
+        // 空白日也给一点可见度，让整个网格连成一片，而不是散点
+        minutes <= 0 -> scheme.outlineVariant.copy(alpha = 0.55f)
+        minutes < 15 -> scheme.primary.copy(alpha = 0.25f)
+        minutes < 60 -> scheme.primary.copy(alpha = 0.45f)
+        minutes < 120 -> scheme.primary.copy(alpha = 0.7f)
+        else -> scheme.primary
     }
 }

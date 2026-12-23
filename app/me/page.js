@@ -5,6 +5,7 @@ import { getUserStats, ensureUserCode, getUserProfile } from '@/lib/repo';
 import LogoutButton from '../logout-button';
 import ProfileEditor from './profile-editor';
 import QrDialog from './qr-dialog';
+import ProfileStats from './profile-stats';
 import QRCode from 'qrcode';
 
 export const dynamic = 'force-dynamic';
@@ -73,6 +74,8 @@ export default async function MePage() {
           </div>
         </div>
       </div>
+
+      <ProfileStats userId={user.id} />
 
       <div className="card group">
         <Link className="setting-row" href="/me/profile">

@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import com.zhy.studycoach.data.Syncer
 import com.zhy.studycoach.data.SyncReport
 import com.zhy.studycoach.data.Store
+import com.zhy.studycoach.data.toCloudJson
 import com.zhy.studycoach.data.str
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -44,8 +45,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     var focusTask by mutableStateOf<com.zhy.studycoach.data.Task?>(null)
     var focusTaskPlanTitle by mutableStateOf("")
 
-    /** 番茄钟设定（分钟），0 表示不开 */
-    var pomodoroMin by mutableStateOf(0)
+    /** 番茄钟设定（分钟），0 表示不开。初始跟着设置里的「专注时长」走 */
+    var pomodoroMin by mutableStateOf(
+        store.getSetting("set_focus_minutes", "25").toIntOrNull() ?: 25
+    )
         private set
 
     /** 结束后的结算，等用户决定是否标记完成 */
@@ -221,6 +224,112 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     /** 卷卷浮球是否被用户隐藏 */
     var petFabHidden by mutableStateOf(store.getSetting("pet_fab_hidden", "0") == "1")
         private set
+
+    /**
+     * 设置（本地真实来源，落 Store 的 settings 表）。
+     *
+     * 每次改都会：1) 写本地（立即生效）2) 丢到云端 /api/settings（跨设备同步）。
+     */
+    var settings by mutableStateOf(loadSettingsFromStore())
+        private set
+
+    /** 设置改完那一刻的云端同步结果（给设置页显示"已保存"） */
+    var settingsSyncMsg by mutableStateOf<String?>(null)
+
+    private fun loadSettingsFromStore(): com.zhy.studycoach.data.AppSettings {
+        val d = com.zhy.studycoach.data.AppSettings()
+        return com.zhy.studycoach.data.AppSettings(
+            petMemory = store.getSetting("set_pet_memory", if (d.petMemory) "1" else "0") == "1",
+            petQuietStart = store.getSetting("set_quiet_start", d.petQuietStart.toString()).toIntOrNull() ?: d.petQuietStart,
+            petQuietEnd = store.getSetting("set_quiet_end", d.petQuietEnd.toString()).toIntOrNull() ?: d.petQuietEnd,
+            petProactive = store.getSetting("set_pet_proactive", if (d.petProactive) "1" else "0") == "1",
+            petFloat = store.getSetting("set_pet_float", if (d.petFloat) "1" else "0") == "1",
+            dailyBudget = store.getSetting("set_daily_budget", d.dailyBudget.toString()).toDoubleOrNull() ?: d.dailyBudget,
+            remindTime = store.getSetting("set_remind_time", d.remindTime).ifBlank { d.remindTime },
+            focusMinutes = store.getSetting("set_focus_minutes", d.focusMinutes.toString()).toIntOrNull() ?: d.focusMinutes,
+            breakMinutes = store.getSetting("set_break_minutes", d.breakMinutes.toString()).toIntOrNull() ?: d.breakMinutes,
+            theme = store.getSetting("set_theme", d.theme).ifBlank { d.theme },
+            showTask = store.getSetting("set_show_task", if (d.showTask) "1" else "0") == "1",
+            showStatus = store.getSetting("set_show_status", if (d.showStatus) "1" else "0") == "1",
+            showHours = store.getSetting("set_show_hours", if (d.showHours) "1" else "0") == "1",
+        )
+    }
+
+    private fun persistSettingsLocally(s: com.zhy.studycoach.data.AppSettings) {
+        store.setSetting("set_pet_memory", if (s.petMemory) "1" else "0")
+        store.setSetting("set_quiet_start", s.petQuietStart.toString())
+        store.setSetting("set_quiet_end", s.petQuietEnd.toString())
+        store.setSetting("set_pet_proactive", if (s.petProactive) "1" else "0")
+        store.setSetting("set_pet_float", if (s.petFloat) "1" else "0")
+        store.setSetting("set_daily_budget", s.dailyBudget.toString())
+        store.setSetting("set_remind_time", s.remindTime)
+        store.setSetting("set_focus_minutes", s.focusMinutes.toString())
+        store.setSetting("set_break_minutes", s.breakMinutes.toString())
+        store.setSetting("set_theme", s.theme)
+        store.setSetting("set_show_task", if (s.showTask) "1" else "0")
+        store.setSetting("set_show_status", if (s.showStatus) "1" else "0")
+        store.setSetting("set_show_hours", if (s.showHours) "1" else "0")
+        // 老字段同步：budget / show_task 的镜像，保持其它模块读到一致
+        store.setSetting("daily_budget", s.dailyBudget.toString())
+        store.setSetting("show_task", if (s.showTask) "1" else "0")
+        // 卷卷悬浮开关 → petFabHidden（1 = 隐藏）
+        store.setSetting("pet_fab_hidden", if (s.petFloat) "0" else "1")
+        petFabHidden = !s.petFloat
+    }
+
+    /**
+     * 改设置：本地先写（立即生效），再尽力同步到云端。
+     */
+    fun updateSettings(transform: (com.zhy.studycoach.data.AppSettings) -> com.zhy.studycoach.data.AppSettings) {
+        val next = transform(settings)
+        val remindChanged = next.remindTime != settings.remindTime
+        settings = next
+        persistSettingsLocally(next)
+        version += 1
+
+        // 提醒时间变了 → 重新排 WorkManager 周期任务
+        if (remindChanged) {
+            runCatching {
+                com.zhy.studycoach.notify.ReminderScheduler.schedule(getApplication())
+            }
+        }
+
+        // 同步云端
+        viewModelScope.launch {
+            try {
+                val body = next.toCloudJson()
+                val s = withContext(Dispatchers.IO) { remote.updateSettings(body) }
+                settingsSyncMsg = "已保存"
+                // 云端可能归一化过（比如小数位），以云端为准
+                if (s.length() > 0) {
+                    val fromCloud = com.zhy.studycoach.data.appSettingsFromJson(s)
+                    settings = fromCloud
+                    persistSettingsLocally(fromCloud)
+                }
+            } catch (e: Exception) {
+                settingsSyncMsg = "已存本地，云端同步失败：${e.message?.take(40) ?: ""}"
+            }
+            version += 1
+        }
+    }
+
+    /** 从云端拉一次设置（登录后 / 打开设置页时） */
+    fun pullSettings() {
+        if (!loggedIn) return
+        viewModelScope.launch {
+            try {
+                val s = withContext(Dispatchers.IO) { remote.fetchSettings() }
+                if (s.length() > 0) {
+                    val fromCloud = com.zhy.studycoach.data.appSettingsFromJson(s)
+                    settings = fromCloud
+                    persistSettingsLocally(fromCloud)
+                    version += 1
+                }
+            } catch (_: Exception) {
+                // 拉不到就用本地——离线也能用
+            }
+        }
+    }
 
     /** 可撤销的调整 */
     var undoable by mutableStateOf<com.zhy.studycoach.data.Undoable?>(null)
@@ -427,6 +536,133 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         private set
     var profileError by mutableStateOf<String?>(null)
         private set
+
+    /* ---------------- 个人中心统计 ---------------- */
+
+    /** 云端真实统计（日历/累计时长/完成/连续天数）。null = 还没拉到 */
+    var profileStats by mutableStateOf<org.json.JSONObject?>(null)
+        private set
+    var profileStatsLoading by mutableStateOf(false)
+        private set
+    var profileStatsError by mutableStateOf<String?>(null)
+        private set
+
+    /** 清空卷卷的全部 AI 记忆 */
+    fun forgetAllMemory() {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    remote.petMemoryUpdate(org.json.JSONObject().put("forgetAll", true))
+                }
+                memoryToast = "已清空 AI 记忆"
+            } catch (e: Exception) {
+                memoryToast = "清空失败：" + (e.message?.take(40) ?: "")
+            }
+        }
+    }
+
+    var memoryToast by mutableStateOf<String?>(null)
+
+    /** 卷卷的 AI 记忆列表（设置页「查看 AI 记忆」用） */
+    var memories by mutableStateOf<List<MemoryItem>>(emptyList())
+        private set
+    var memoryLoading by mutableStateOf(false)
+        private set
+
+    data class MemoryItem(val id: String, val label: String, val text: String)
+
+    /** 拉记忆列表 */
+    fun loadMemories() {
+        memoryLoading = true
+        viewModelScope.launch {
+            try {
+                val o = withContext(Dispatchers.IO) { remote.petMemory() }
+                val arr = o.optJSONArray("memories")
+                val list = mutableListOf<MemoryItem>()
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val m = arr.optJSONObject(i) ?: continue
+                        list += MemoryItem(
+                            id = m.optString("id"),
+                            label = m.optString("label", "记忆"),
+                            text = m.optString("text"),
+                        )
+                    }
+                }
+                memories = list
+            } catch (e: Exception) {
+                memoryToast = "读取记忆失败：" + (e.message?.take(40) ?: "")
+            } finally {
+                memoryLoading = false
+            }
+        }
+    }
+
+    /** 删一条记忆 */
+    fun forgetMemory(id: String) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    remote.petMemoryUpdate(org.json.JSONObject().put("forget", id))
+                }
+                memories = memories.filter { it.id != id }
+            } catch (e: Exception) {
+                memoryToast = "删除失败：" + (e.message?.take(40) ?: "")
+            }
+        }
+    }
+    /** 拉个人中心统计（我的页进入时/下拉刷新） */
+    fun loadProfileStats() {
+        if (!loggedIn) return
+        profileStatsLoading = true
+        profileStatsError = null
+        viewModelScope.launch {
+            try {
+                val s = withContext(Dispatchers.IO) { remote.profileStats() }
+                profileStats = s
+            } catch (e: Exception) {
+                profileStatsError = e.message ?: "统计加载失败"
+            } finally {
+                profileStatsLoading = false
+            }
+        }
+    }
+
+    /* ---------------- 数据导出 ---------------- */
+
+    /** 导出 JSON 文本；成功给路径，失败给错误 */
+    var exportResult by mutableStateOf<String?>(null)
+        private set
+    var exportBusy by mutableStateOf(false)
+        private set
+
+    fun exportData(onSaved: (String) -> Unit) {
+        if (exportBusy) return
+        exportBusy = true
+        exportResult = null
+        viewModelScope.launch {
+            try {
+                val raw = withContext(Dispatchers.IO) { remote.exportDataRaw() }
+                val file = withContext(Dispatchers.IO) {
+                    val dir = java.io.File(
+                        android.os.Environment.getExternalStoragePublicDirectory(
+                            android.os.Environment.DIRECTORY_DOWNLOADS
+                        ),
+                        "StudyCoach",
+                    ).apply { mkdirs() }
+                    val f = java.io.File(dir, "study-coach-${Store.today()}.json")
+                    f.writeText(raw)
+                    f
+                }
+                exportResult = "已导出到 ${file.absolutePath}"
+                onSaved(file.absolutePath)
+            } catch (e: Exception) {
+                exportResult = "导出失败：${e.message?.take(60) ?: ""}"
+            } finally {
+                exportBusy = false
+            }
+        }
+    }
 
     /* ---------------- 搭子 ---------------- */
 
@@ -1229,6 +1465,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     fun checkNudge() {
         // 在后台就不要说话了，用户看不见，回来还会觉得莫名其妙
         if (!foreground) return
+
+        // 设置里关了「主动提醒」就别说话
+        if (!settings.petProactive) return
 
         // 卷卷正在说别的就别抢
         if (petLine != null) return

@@ -2,6 +2,7 @@ import { getCurrentUser } from '@/lib/auth';
 import { buildSensing } from '@/lib/pet-sense';
 import { todayAdvice, insufficientDataHint, pickSuggestion } from '@/lib/pet-advice';
 import { memoryEnabled, lastSaidMap, getQuiet, markSaid, learnFromSensing } from '@/lib/pet-memory';
+import { getKVAll } from '@/lib/user-settings';
 import { lastUndoable } from '@/lib/pet-exec';
 
 export const runtime = 'nodejs';
@@ -30,12 +31,17 @@ export async function GET(request) {
     let advice = null;
     if (sensing.ready) {
       if (proactive) {
-        const [quiet, lastSaid] = await Promise.all([
-          getQuiet(user.id),
-          lastSaidMap(user.id),
-        ]);
-        advice = pickSuggestion(sensing, { quiet, lastSaid });
-        if (advice) markSaid(user.id, advice.kind).catch(() => {});
+        // 设置里关了「主动提醒」就不主动说话
+        const settings = await getKVAll(user.id).catch(() => ({}));
+        const proactiveOn = settings.pet_proactive !== false;
+        if (proactiveOn) {
+          const [quiet, lastSaid] = await Promise.all([
+            getQuiet(user.id),
+            lastSaidMap(user.id),
+          ]);
+          advice = pickSuggestion(sensing, { quiet, lastSaid });
+          if (advice) markSaid(user.id, advice.kind).catch(() => {});
+        }
       } else {
         advice = todayAdvice(sensing);
       }
