@@ -80,10 +80,24 @@ export default function BuddyClient({ initial: init, myCode }) {
     }
   }
 
+  async function cancelInvite(id) {
+    setBusy(id);
+    setError('');
+    try {
+      await requestJSON(`/api/buddies/${id}/cancel`, { method: 'POST', body: {} });
+      setData((d) => ({ ...d, outgoing: (d.outgoing || []).filter((x) => x.id !== id) }));
+      setMsg('已撤回邀请');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy('');
+    }
+  }
+
   return (
     <>
       {data.incoming.length > 0 && (
-        <div className="card inbox-block">
+      <div className="card inbox-block">
           <p className="setting-label">有人想加你</p>
           {data.incoming.map((b) => (
             <div className="chat-row" key={b.id}>
@@ -115,6 +129,30 @@ export default function BuddyClient({ initial: init, myCode }) {
         </div>
       )}
 
+      {(data.outgoing || []).length > 0 && (
+        <div className="card inbox-block">
+          <p className="setting-label">等待对方同意</p>
+          {data.outgoing.map((b) => (
+            <div className="chat-row" key={b.id}>
+              <Avatar name={b.name} size={38} />
+              <div className="chat-main">
+                <p className="chat-name">{b.name}</p>
+                <p className="chat-preview">还没回复</p>
+              </div>
+              <span className="conv-actions">
+                <button
+                  className="buddy-btn"
+                  type="button"
+                  disabled={busy === b.id}
+                  onClick={() => cancelInvite(b.id)}
+                >
+                  撤回
+                </button>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="card inbox-block">
         <div className="conv-head">
           <p className="setting-label" style={{ margin: 0 }}>我的搭子</p>

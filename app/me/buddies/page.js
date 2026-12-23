@@ -30,7 +30,16 @@ export default async function BuddiesPage() {
 
   const conversations = buddies
     .map((b) => ({ ...b, ...(meta.get(b.userId) || {}) }))
-    .sort((a, b) => String(b.lastAt || '').localeCompare(String(a.lastAt || '')));
+    .sort((a, b) => {
+      // 正在学习的优先展示，其次有未读的，再按最近消息
+      const sa = a.studying ? 1 : 0;
+      const sb = b.studying ? 1 : 0;
+      if (sa !== sb) return sb - sa;
+      const ua = a.unread || 0;
+      const ub = b.unread || 0;
+      if (ub !== ua) return ub - ua;
+      return String(b.lastAt || '').localeCompare(String(a.lastAt || ''));
+    });
 
   // 动态放在搭子页里，不和"我的"分成两个入口
   const [mine, momentMap] = await Promise.all([

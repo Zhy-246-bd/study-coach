@@ -65,6 +65,19 @@ export default function StudyingNow({ initial }) {
     }
   }
 
+  async function inviteCoStudy(userId) {
+    if (busy) return;
+    setBusy(userId);
+    try {
+      await fetch(`/api/buddies/${userId}/costudy`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'invite' }),
+      });
+    } catch { /* 失败可再点 */ } finally {
+      setBusy('');
+    }
+  }
   if (list.length === 0) return null;
 
   return (
@@ -81,12 +94,27 @@ export default function StudyingNow({ initial }) {
 
       <div className="sn-list">
         {list.map((b) => (
-          <Link className="sn-item" href={`/me/buddies/${b.userId}/profile`} key={b.userId}>
-            <Avatar name={b.name} src={b.avatar} size={30} />
-            <span className="sn-name">{b.name}</span>
-            <span className="sn-minutes">{b.minutes} 分钟</span>
-            <span className="sn-dot" aria-hidden />
-          </Link>
+          <div className="sn-item" key={b.userId}>
+            <Link
+              className="sn-link"
+              href={`/me/buddies/${b.userId}/profile`}
+              style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0, textDecoration: 'none', color: 'inherit' }}
+            >
+              <Avatar name={b.name} src={b.avatar} size={30} />
+              <span className="sn-name">{b.name}</span>
+              <span className="sn-minutes">{b.minutes} 分钟</span>
+              <span className="sn-dot" aria-hidden />
+            </Link>
+            <button
+              type="button"
+              className="sn-join"
+              disabled={busy === b.userId}
+              onClick={() => inviteCoStudy(b.userId)}
+              title="邀请对方一起自习"
+            >
+              {busy === b.userId ? '…' : '一起'}
+            </button>
+          </div>
         ))}
       </div>
     </div>

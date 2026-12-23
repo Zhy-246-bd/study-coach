@@ -2,39 +2,17 @@ package com.zhy.studycoach.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -44,59 +22,87 @@ import androidx.compose.ui.unit.sp
 import com.zhy.studycoach.data.Buddy
 
 /**
- * 学习搭子列表页。
+ * 学习搭子首页（底部导航第 3 个入口）。
  *
- * 三块内容：
- *  1. 有人想加你（可同意 / 拒绝）
- *  2. 我的搭子（点进去聊天）
- *  3. 我发出去还没被同意的邀请
+ * 信息层级：
+ *   1. 顶部：我的搭子码 + 加搭子
+ *   2. 正在学习（优先展示）
+ *   3. 待处理邀请（别人想加你）
+ *   4. 我的搭子（点进聊天；右上角「⋯」看详情/解除）
+ *   5. 我发出的邀请（可撤回）
+ *   6. 空 / 加载 / 异常状态
  */
 @Composable
 fun BuddiesScreen(
     vm: AppVm,
     onOpenChat: (Buddy) -> Unit = {},
 ) {
+    @Suppress("UNUSED_VARIABLE") val bump = vm.version
     LaunchedEffect(Unit) { vm.loadBuddies() }
 
     var adding by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     var confirmRemove by remember { mutableStateOf<Buddy?>(null) }
+    var detailOf by remember { mutableStateOf<Buddy?>(null) }
 
     val list = vm.buddies
+    val studying = list.buddies.filter { it.studying }
 
     LazyColumn(
-        Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 160.dp),
     ) {
-        // ---------- 加搭子按钮 ----------
+        /* ---------- 顶部：我的搭子码 + 加搭子 ---------- */
         item {
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Button(onClick = { adding = !adding }) {
-                    Text(if (adding) "收起" else "+ 加搭子")
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "学习搭子",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.3).sp,
+                    )
+                    if (list.code.isNotBlank()) {
+                        Text(
+                            "我的搭子码 ${list.code}",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
                 }
+                TextButton(onClick = { vm.copyBuddyCode() }) { Text("复制码", fontSize = 12.sp) }
+                Button(
+                    onClick = { adding = !adding },
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                    modifier = Modifier.height(36.dp),
+                ) { Text(if (adding) "收起" else "＋ 加搭子", fontSize = 13.sp) }
             }
         }
 
-        // ---------- 加搭子面板 ----------
+        /* ---------- 加搭子面板 ---------- */
         if (adding) {
             item {
-                Card {
-                    Column(Modifier.padding(16.dp)) {
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                ) {
+                    Column(Modifier.padding(14.dp)) {
                         Text(
-                            "输入对方的手机号，或 6 位学习号",
-                            style = MaterialTheme.typography.bodySmall,
+                            "输入对方的 6 位搭子码，或手机号",
+                            fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.height(10.dp))
-
+                        Spacer(Modifier.height(8.dp))
                         OutlinedTextField(
                             value = input,
                             onValueChange = { v -> input = v.filter { it.isDigit() }.take(11) },
-                            label = { Text("手机号 / 学习号") },
+                            label = { Text("搭子码 / 手机号") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Number,
@@ -104,33 +110,22 @@ fun BuddiesScreen(
                             ),
                             modifier = Modifier.fillMaxWidth(),
                         )
-
-                        Spacer(Modifier.height(10.dp))
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = { adding = false; input = "" }) { Text("取消") }
                             Button(
-                                enabled = vm.buddiesLoading.not() &&
-                                    (input.length == 11 || input.length == 6),
+                                enabled = !vm.buddiesLoading && (input.length == 11 || input.length == 6),
                                 onClick = {
-                                    vm.inviteBuddy(input) { ok ->
-                                        if (ok) {
-                                            input = ""
-                                            adding = false
-                                        }
-                                    }
+                                    vm.inviteBuddy(input) { ok -> if (ok) { input = ""; adding = false } }
                                 },
-                            ) {
-                                Text(if (vm.buddiesLoading) "发送中…" else "发送邀请")
-                            }
+                            ) { Text(if (vm.buddiesLoading) "发送中…" else "发送邀请") }
                         }
-
                         vm.buddiesError?.let {
                             Text(
                                 it,
-                                style = MaterialTheme.typography.bodySmall,
+                                fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.padding(top = 6.dp),
+                                modifier = Modifier.padding(top = 4.dp),
                             )
                         }
                     }
@@ -138,86 +133,85 @@ fun BuddiesScreen(
             }
         }
 
-        // ---------- 加载状态 ----------
+        /* ---------- 加载 / 错误 ---------- */
         if (vm.buddiesLoading && list.buddies.isEmpty() && list.incoming.isEmpty()) {
             item {
-                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.dp)
+                Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.dp)
                 }
             }
         }
-
-        // ---------- 错误提示 ----------
         if (!adding) {
             vm.buddiesError?.let { msg ->
                 item { ErrorBar(msg) { vm.buddiesError = null } }
             }
         }
 
-        // ---------- 有人想加你 ----------
-        if (list.incoming.isNotEmpty()) {
-            item {
-                Text(
-                    "有人想加你",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
+        /* ---------- 正在学习（优先） ---------- */
+        if (studying.isNotEmpty()) {
+            item { SectionTitle("正在学习 · ${studying.size} 人") }
+            items(studying, key = { "s-${it.id}" }) { b ->
+                StudyingCard(b, onOpenChat = { onOpenChat(b) }, onCoStudy = { vm.inviteCoStudy(b.userId) })
             }
+        }
+
+        /* ---------- 待处理邀请 ---------- */
+        if (list.incoming.isNotEmpty()) {
+            item { SectionTitle("待处理邀请 · ${list.incoming.size}") }
             items(list.incoming, key = { "in-${it.id}" }) { b ->
-                Card {
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                ) {
                     Row(
-                        Modifier.fillMaxWidth().padding(14.dp),
+                        Modifier.fillMaxWidth().padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Avatar(name = b.name.ifBlank { "?" }, avatar = "", size = 40.dp)
-                        Spacer(Modifier.width(12.dp))
+                        Avatar(name = b.name.ifBlank { "?" }, avatar = b.avatar, size = 40.dp)
+                        Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(b.name.ifBlank { "未命名" }, fontWeight = FontWeight.Medium)
+                            Text(b.name.ifBlank { "未命名" }, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                             Text(
                                 "想和你互相监督着学",
-                                style = MaterialTheme.typography.bodySmall,
+                                fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         val busy = vm.busyBuddyId == b.id
-                        TextButton(
-                            enabled = !busy,
-                            onClick = { vm.decideBuddy(b.id, "reject") },
-                        ) { Text("拒绝") }
+                        TextButton(enabled = !busy, onClick = { vm.decideBuddy(b.id, "reject") }) {
+                            Text("拒绝", fontSize = 13.sp)
+                        }
                         Button(
                             enabled = !busy,
                             onClick = { vm.decideBuddy(b.id, "accept") },
-                        ) { Text(if (busy) "…" else "同意") }
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            modifier = Modifier.height(36.dp),
+                        ) { Text(if (busy) "…" else "同意", fontSize = 13.sp) }
                     }
                 }
             }
         }
 
-        // ---------- 我的搭子 ----------
-        item {
-            Text(
-                "我的搭子",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
+        /* ---------- 我的搭子 ---------- */
+        item { SectionTitle("我的搭子 · ${list.buddies.size}") }
 
         if (list.buddies.isEmpty() && !vm.buddiesLoading) {
             item {
-                Card {
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                ) {
                     Column(
                         Modifier.fillMaxWidth().padding(28.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(
-                            "还没有搭子",
-                            fontWeight = FontWeight.Medium,
-                        )
+                        Text("还没有搭子", fontWeight = FontWeight.Medium)
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "加上一个，互相看得见对方今天做到哪",
-                            style = MaterialTheme.typography.bodySmall,
+                            "把上面的搭子码发给朋友，或者输入对方的码加一个",
+                            fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         )
                     }
                 }
@@ -225,73 +219,135 @@ fun BuddiesScreen(
         }
 
         items(list.buddies, key = { "b-${it.id}" }) { b ->
-            Card {
+            val isStudying = b.studying
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            ) {
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .clickable { onOpenChat(b) }
-                        .padding(14.dp),
+                        .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    BuddyAvatar(name = b.name.ifBlank { "?" }, unread = b.unread)
-                    Spacer(Modifier.width(12.dp))
+                    Box {
+                        if (isStudying) {
+                            Box(
+                                Modifier
+                                    .size(46.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) { }
+                        }
+                        Avatar(
+                            name = b.name.ifBlank { "?" },
+                            avatar = b.avatar,
+                            size = 44.dp,
+                            modifier = if (isStudying) Modifier.padding(2.dp).size(40.dp) else Modifier,
+                        )
+                        if (b.unread > 0) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .background(MaterialTheme.colorScheme.error, CircleShape)
+                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                            ) {
+                                Text(
+                                    if (b.unread > 99) "99+" else "${b.unread}",
+                                    color = MaterialTheme.colorScheme.onError,
+                                    fontSize = 10.sp,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
 
                     Column(Modifier.weight(1f)) {
-                        Text(
-                            b.name.ifBlank { "未命名" },
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                b.name.ifBlank { "未命名" },
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (isStudying) {
+                                Spacer(Modifier.width(6.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                ) {
+                                    Text(
+                                        if (b.studyingPaused) "暂停中" else "学习中",
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                    )
+                                }
+                            }
+                        }
                         Text(
                             b.preview,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp,
+                            color = if (isStudying) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 1.dp),
                         )
                     }
 
-                    TextButton(onClick = { confirmRemove = b }) {
-                        Text("解除", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                    IconButton(onClick = { detailOf = b }, modifier = Modifier.size(36.dp)) {
+                        Text("⋯", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
 
-        // ---------- 发出的邀请 ----------
+        /* ---------- 发出的邀请（可撤回） ---------- */
         if (list.outgoing.isNotEmpty()) {
-            item {
-                Text(
-                    "等待对方同意",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
+            item { SectionTitle("等待对方同意 · ${list.outgoing.size}") }
             items(list.outgoing, key = { "out-${it.id}" }) { b ->
-                Card {
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                ) {
                     Row(
-                        Modifier.fillMaxWidth().padding(14.dp),
+                        Modifier.fillMaxWidth().padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Avatar(name = b.name.ifBlank { "?" }, avatar = "", size = 36.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            b.name.ifBlank { "对方" },
-                            modifier = Modifier.weight(1f),
-                        )
+                        Avatar(name = b.name.ifBlank { "?" }, avatar = b.avatar, size = 36.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(b.name.ifBlank { "对方" }, fontSize = 14.sp, modifier = Modifier.weight(1f))
                         Text(
                             "还没回复",
-                            style = MaterialTheme.typography.bodySmall,
+                            fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        TextButton(
+                            enabled = vm.busyBuddyId != b.id,
+                            onClick = { vm.cancelInvite(b.id) },
+                        ) { Text("撤回", fontSize = 12.sp) }
                     }
                 }
             }
+        }
+
+        /* ---------- 提示 ---------- */
+        item {
+            Text(
+                "搭子只能看到你允许看的内容（在设置 → 隐私里控制）。",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp, start = 2.dp),
+            )
         }
     }
 
-    // 解除确认
+    /* ---------- 弹窗：解除确认 ---------- */
     confirmRemove?.let { b ->
         AlertDialog(
             onDismissRequest = { confirmRemove = null },
@@ -301,34 +357,168 @@ fun BuddiesScreen(
                 TextButton(onClick = {
                     vm.removeBuddy(b.id)
                     confirmRemove = null
+                    detailOf = null
                 }) { Text("解除", color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = {
-                TextButton(onClick = { confirmRemove = null }) { Text("取消") }
-            },
+            dismissButton = { TextButton(onClick = { confirmRemove = null }) { Text("取消") } },
+        )
+    }
+
+    /* ---------- 弹窗：搭子详情 ---------- */
+    detailOf?.let { b ->
+        BuddyDetailDialog(
+            vm = vm,
+            buddy = b,
+            onDismiss = { detailOf = null; vm.closeBuddyDetail() },
+            onOpenChat = { detailOf = null; onOpenChat(b) },
+            onRemove = { confirmRemove = b },
         )
     }
 }
 
-/** 带未读数角标的头像 */
-@Composable
-private fun BuddyAvatar(name: String, unread: Int) {
-    Box {
-        Avatar(name = name, avatar = "", size = 44.dp)
+/* ---------------- 小组件 ---------------- */
 
-        if (unread > 0) {
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .background(MaterialTheme.colorScheme.error, CircleShape)
-                    .padding(horizontal = 5.dp, vertical = 1.dp),
-            ) {
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 2.dp, top = 8.dp),
+    )
+}
+
+/** 正在学习的搭子卡片（带「一起自习」按钮） */
+@Composable
+private fun StudyingCard(b: Buddy, onOpenChat: () -> Unit, onCoStudy: () -> Unit) {
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                )
+                Avatar(name = b.name.ifBlank { "?" }, avatar = b.avatar, size = 36.dp)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f).clickable { onOpenChat() }) {
                 Text(
-                    if (unread > 99) "99+" else "$unread",
-                    color = MaterialTheme.colorScheme.onError,
-                    fontSize = 10.sp,
+                    b.name.ifBlank { "未命名" },
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Text(
+                    b.preview,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
                 )
             }
+            TextButton(onClick = onCoStudy) {
+                Text("一起自习", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+            }
         }
+    }
+}
+
+/** 搭子详情弹窗（受隐私设置约束：statusHidden/hoursHidden） */
+@Composable
+private fun BuddyDetailDialog(
+    vm: AppVm,
+    buddy: Buddy,
+    onDismiss: () -> Unit,
+    onOpenChat: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    @Suppress("UNUSED_VARIABLE") val bump = vm.version
+    LaunchedEffect(buddy.userId) { vm.openBuddyDetail(buddy.userId) }
+    val detail = vm.buddyDetail
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Avatar(name = buddy.name.ifBlank { "?" }, avatar = buddy.avatar, size = 28.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(buddy.name.ifBlank { "搭子" }, fontSize = 16.sp)
+            }
+        },
+        text = {
+            Column {
+                if (vm.buddyDetailLoading || detail == null) {
+                    Text("加载中…", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    val statusHidden = detail.optBoolean("statusHidden", false)
+                    val hoursHidden = detail.optBoolean("hoursHidden", false)
+                    val studied = detail.isNull("studying").not() && detail.optJSONObject("studying") != null
+
+                    Text(
+                        if (statusHidden) "对方关闭了学习状态展示"
+                        else if (studied) "正在学习 · " + detail.optJSONObject("studying")?.optInt("minutes", 0) + " 分钟"
+                        else "现在没有在学习",
+                        fontSize = 13.sp,
+                        color = if (studied && !statusHidden) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+
+                    if (!statusHidden) {
+                        Row(Modifier.fillMaxWidth()) {
+                            DetailStat(Modifier.weight(1f), "${detail.optInt("todayDone")}/${detail.optInt("todayTotal")}", "今日完成")
+                            DetailStat(
+                                Modifier.weight(1f),
+                                if (hoursHidden) "—" else "${detail.optDouble("todayHours", 0.0)} h",
+                                "今日时长",
+                            )
+                            DetailStat(Modifier.weight(1f), "${detail.optInt("streak")}", "连续天数")
+                        }
+                    } else {
+                        Text("学习数据已隐藏", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+
+                    if (!detail.optString("code").isBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "搭子码 " + detail.optString("code"),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (detail.optString("lastTask").isNotBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "最近完成：" + detail.optString("lastTask"),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onOpenChat) { Text("去聊天") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onRemove) {
+                    Text("解除", color = MaterialTheme.colorScheme.error)
+                }
+                TextButton(onClick = onDismiss) { Text("关闭") }
+            }
+        },
+    )
+}
+
+@Composable
+private fun DetailStat(modifier: Modifier, value: String, label: String) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -282,11 +282,61 @@ class Remote(private val context: Context) {
 
     suspend fun fetchBuddies(): BuddyList = withContext(Dispatchers.IO) {
         val o = request("/api/buddies")
-        BuddyList(
-            buddies = listOf("buddies").flatMap { k -> parseBuddyArray(o.optJSONArray(k)) },
-            incoming = parseBuddyArray(o.optJSONArray("incoming")),
-            outgoing = parseBuddyArray(o.optJSONArray("outgoing")),
+        BuddyList().from(o)
+    }
+
+    /** 撤回自己发出的邀请 */
+    suspend fun cancelInvite(id: String) = withContext(Dispatchers.IO) {
+        request("/api/buddies/$id/cancel", "POST", "{}")
+    }
+
+    /** 按搭子码查人（只给公开信息） */
+    suspend fun lookupBuddyCode(code: String): JSONObject = withContext(Dispatchers.IO) {
+        request("/api/buddies/codes?code=" + java.net.URLEncoder.encode(code, "UTF-8"))
+    }
+
+    /** 我的搭子码 */
+    suspend fun myBuddyCode(): String = withContext(Dispatchers.IO) {
+        request("/api/buddies/codes").str("myCode")
+    }
+
+    /** 搭子详情（受隐私设置约束） */
+    suspend fun buddyDetail(userId: String): JSONObject = withContext(Dispatchers.IO) {
+        request("/api/buddies/$userId/detail")
+    }
+
+    /* ---------------- 共同自习 ---------------- */
+
+    /** 发起共同自习邀请 */
+    suspend fun inviteCoStudy(userId: String): JSONObject = withContext(Dispatchers.IO) {
+        request("/api/buddies/$userId/costudy", "POST", JSONObject().put("action", "invite").toString())
+    }
+
+    /** 回应共同自习邀请 */
+    suspend fun respondCoStudy(userId: String, inviteId: String, accept: Boolean): JSONObject =
+        withContext(Dispatchers.IO) {
+            request(
+                "/api/buddies/$userId/costudy",
+                "POST",
+                JSONObject()
+                    .put("action", if (accept) "accept" else "decline")
+                    .put("inviteId", inviteId)
+                    .toString(),
+            )
+        }
+
+    /** 结束共同自习 */
+    suspend fun endCoStudy(userId: String, inviteId: String): JSONObject = withContext(Dispatchers.IO) {
+        request(
+            "/api/buddies/$userId/costudy",
+            "POST",
+            JSONObject().put("action", "end").put("inviteId", inviteId).toString(),
         )
+    }
+
+    /** 当前共同自习状态 */
+    suspend fun activeCoStudy(): JSONObject = withContext(Dispatchers.IO) {
+        request("/api/buddies/me/costudy")
     }
 
     private fun parseBuddyArray(arr: JSONArray?): List<Buddy> {
@@ -627,6 +677,26 @@ class Remote(private val context: Context) {
     /** 改记忆设置：开关 / 免打扰 / 删一条 / 全清 */
     suspend fun petMemoryUpdate(body: JSONObject): JSONObject =
         withContext(Dispatchers.IO) { request("/api/pet/memory", "POST", body.toString()) }
+
+    /* ---------------- 专注会话同步（搭子页/Web 看"正在学"） ---------------- */
+
+    /**
+     * 把一次会话动作同步到服务端。
+     *
+     * action: start / ping / pause / resume / end
+     * 服务端会自己算净时长；本地先算一份保证离线也能用。
+     * 同步失败不影响本地计时（离线优先）。
+     */
+    suspend fun sessionSync(action: String, body: JSONObject = JSONObject()): JSONObject =
+        withContext(Dispatchers.IO) {
+            body.put("action", action)
+            request("/api/study-session", "POST", body.toString())
+        }
+
+    /** 读当前会话（用于发现"服务端还在跑但本地已结束"的异常） */
+    suspend fun fetchSession(): JSONObject = withContext(Dispatchers.IO) {
+        request("/api/study-session")
+    }
 
     /* ---------------- 设置（云端持久化） ---------------- */
 

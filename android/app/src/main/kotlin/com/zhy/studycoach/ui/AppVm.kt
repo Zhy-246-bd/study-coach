@@ -72,9 +72,13 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     private fun startTicker() {
         ticker?.cancel()
         ticker = viewModelScope.launch {
+            var ticks = 0
             while (true) {
                 kotlinx.coroutines.delay(1000)
                 clock = System.currentTimeMillis()
+                ticks += 1
+                // 每 60 秒给服务端一次心跳，避免被判定为 stale（3 小时没心跳就收尾）
+                if (ticks % 60 == 0 && focus != null) syncSession("ping")
             }
         }
     }
@@ -116,18 +120,46 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         clock = System.currentTimeMillis()
         startTicker()
         version += 1
+
+        // 同步到服务端（搭子页/Web 才能看到"正在学"）
+        syncSession("start", task)
     }
 
     fun pauseFocus() {
         focus = store.pauseSession()
         clock = System.currentTimeMillis()
         version += 1
+        syncSession("pause")
     }
 
     fun resumeFocus() {
         focus = store.resumeSession()
         clock = System.currentTimeMillis()
         version += 1
+        syncSession("resume")
+    }
+
+    /**
+     * 把会话动作同步到服务端。
+     *
+     * 失败不打断本地计时（离线优先）；下次 ping 会补上。
+     * 心跳由 ticker 每 60 秒发一次（服务端 STALE_HOURS=3 小时没心跳就判 stale）。
+     */
+    private fun syncSession(action: String, task: com.zhy.studycoach.data.Task? = null) {
+        val body = org.json.JSONObject()
+        if (task != null) {
+            body.put("taskId", task.planId)
+            body.put("taskDate", task.date)
+            body.put("taskIndex", task.index)
+        }
+        body.put("mode", if (pomodoroMin > 0) "pomodoro" else if (task != null) "task" else "free")
+        if (pomodoroMin > 0) body.put("pomodoroMin", pomodoroMin)
+
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { remote.sessionSync(action, body) }
+            }
+        }
     }
 
     fun setPomodoro(min: Int) {
@@ -140,6 +172,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val ended = store.endSession()
         stopTicker()
         focus = null
+        // 同步结束到服务端，搭子页立刻不再显示"正在学"
+        syncSession("end")
 
         val netMs = ended?.netMs ?: 0L
         val minutes = com.zhy.studycoach.data.FocusSessionMath.minutes(netMs)
@@ -754,6 +788,101 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 busyBuddyId = null
             }
         }
+    }
+
+    /** 撤回自己发出的邀请 */
+    fun cancelInvite(id: String) {
+        if (busyBuddyId != null) return
+        busyBuddyId = id
+        viewModelScope.launch {
+            try {
+                remote.cancelInvite(id)
+                buddyToast = "已撤回邀请"
+                buddies = remote.fetchBuddies()
+            } catch (e: Exception) {
+                buddiesError = e.message ?: "撤回失败"
+            } finally {
+                busyBuddyId = null
+            }
+        }
+    }
+
+    /* ---------------- 搭子详情 / 共同自习 ---------------- */
+
+    /** 正在看的搭子详情 JSON；null = 没打开 */
+    var buddyDetail by mutableStateOf<org.json.JSONObject?>(null)
+    var buddyDetailLoading by mutableStateOf(false)
+    private set
+
+    fun openBuddyDetail(userId: String) {
+        buddyDetailLoading = true
+        buddyDetail = null
+        viewModelScope.launch {
+            try {
+                buddyDetail = withContext(Dispatchers.IO) { remote.buddyDetail(userId) }
+            } catch (e: Exception) {
+                buddyToast = e.message ?: "读取详情失败"
+            } finally {
+                buddyDetailLoading = false
+            }
+        }
+    }
+
+    fun closeBuddyDetail() {
+        buddyDetail = null
+    }
+
+    /** 邀请对方一起自习 */
+    fun inviteCoStudy(userId: String) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { remote.inviteCoStudy(userId) }
+                buddyToast = "已邀请对方一起自习，等对方回应"
+            } catch (e: Exception) {
+                buddyToast = e.message ?: "邀请失败"
+            }
+        }
+    }
+
+    /** 回应共同自习邀请 */
+    fun respondCoStudy(userId: String, inviteId: String, accept: Boolean) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { remote.respondCoStudy(userId, inviteId, accept) }
+                buddyToast = if (accept) "已开始共同自习" else "已婉拒"
+                buddies = remote.fetchBuddies()
+            } catch (e: Exception) {
+                buddyToast = e.message ?: "操作失败"
+            }
+        }
+    }
+
+    /** 结束共同自习 */
+    fun endCoStudy(userId: String, inviteId: String) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { remote.endCoStudy(userId, inviteId) }
+                buddyToast = "共同自习结束"
+                buddies = remote.fetchBuddies()
+            } catch (e: Exception) {
+                buddyToast = e.message ?: "操作失败"
+            }
+        }
+    }
+
+    /** 我的搭子码（6 位）；空 = 还没拉到 */
+    val myBuddyCode: String get() = buddies.code
+
+    /** 复制到剪贴板（提示一下） */
+    fun copyBuddyCode() {
+        val code = buddies.code
+        if (code.isBlank()) return
+        runCatching {
+            val cm = getApplication<android.app.Application>()
+                .getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("搭子码", code))
+        }
+        buddyToast = "已复制搭子码 $code"
     }
 
     /* ---------------- 编辑资料 ---------------- */
