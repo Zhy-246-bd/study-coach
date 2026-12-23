@@ -124,7 +124,8 @@ fun PlansScreen(vm: AppVm, onOpenDetail: (PlanRecord) -> Unit = {}) {
                 }
             }
 
-            item { StatsContent(vm, current, embedded = true) }
+            // 统计已经独立成「学习数据」页（从「我的」进去），
+            // 这里不再内嵌一份，避免两处口径不一致。
         }
     }
 }

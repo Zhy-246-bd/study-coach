@@ -1,0 +1,137 @@
+import { getCurrentUser } from '@/lib/auth';
+import { getPlan } from '@/lib/repo';
+import {
+  previewReschedule,
+  previewTrim,
+  previewLimitToday,
+  previewMastered,
+  applyChange,
+  undoChange,
+  lastUndoable,
+} from '@/lib/pet-exec';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+/**
+ * 卷卷调整计划的接口。
+ *
+ * 分两步，绝不直接改：
+ *   POST /api/pet/plan  {mode:'preview', type, planId, ...}  → 返回预览和影响
+ *   POST /api/pet/plan  {mode:'apply', type, planId, preview} → 落库 + 可撤销
+ *
+ * 也支持直接撤销：
+ *   POST /api/pet/plan  {mode:'undo', actionId?}
+ */
+export async function POST(request) {
+  const user = await getCurrentUser();
+  if (!user) return Response.json({ error: '请先登录' }, { status: 401 });
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ error: '请求格式不对' }, { status: 400 });
+  }
+
+  const mode = body?.mode || 'preview';
+
+  try {
+    /* -------- 撤销 -------- */
+    if (mode === 'undo') {
+      const r = await undoChange(user.id, body.actionId);
+      return Response.json({ ok: true, ...r });
+    }
+
+    /* -------- 落库 -------- */
+    if (mode === 'apply') {
+      const planId = body.planId;
+      if (!planId) return Response.json({ error: '缺少 planId' }, { status: 400 });
+
+      // 预览是前端带回来的完整计划 JSON，落库前再校验一遍归属
+      const record = await getPlan(user.id, planId);
+      if (!record) return Response.json({ error: '计划不存在' }, { status: 404 });
+
+      if (!body.preview || !Array.isArray(body.preview.days)) {
+        return Response.json({ error: '预览数据不完整' }, { status: 400 });
+      }
+
+      const r = await applyChange({
+        userId: user.id,
+        planId,
+        preview: body.preview,
+        kind: body.type || 'change',
+        summary: body.summary || '',
+      });
+
+      return Response.json({ ok: true, ...r });
+    }
+
+    /* -------- 预览 -------- */
+    const type = body?.type;
+    const planId = body?.planId;
+    if (!planId) return Response.json({ error: '缺少 planId' }, { status: 400 });
+
+    // 归属校验（preview* 内部也会查，这里先挡一层）
+    const record = await getPlan(user.id, planId);
+    if (!record) return Response.json({ error: '计划不存在' }, { status: 404 });
+
+    let result;
+    if (type === 'reschedule') {
+      result = await previewReschedule({
+        userId: user.id,
+        planId,
+        fromDate: body.fromDate,
+        factor: Number(body.factor) || 1,
+      });
+    } else if (type === 'trim_hours') {
+      result = await previewTrim({
+        userId: user.id,
+        planId,
+        factor: Number(body.factor) || 0.7,
+        fromDate: body.fromDate,
+      });
+    } else if (type === 'limit_today') {
+      result = await previewLimitToday({
+        userId: user.id,
+        planId,
+        minutes: Number(body.minutes) || 30,
+      });
+    } else if (type === 'mastered') {
+      result = await previewMastered({
+        userId: user.id,
+        planId,
+        keywords: body.keywords || [],
+      });
+    } else {
+      return Response.json({ error: `不支持的调整类型：${type}` }, { status: 400 });
+    }
+
+    return Response.json({
+      ok: true,
+      type: result.kind,
+      planId,
+      title: result.title,
+      summary: result.summary,
+      diff: result.diff,
+      movedTo: result.movedTo || null,
+      touched: result.touched || null,
+      touchedCount: result.touchedCount ?? null,
+      preview: result.preview,
+    });
+  } catch (err) {
+    const status = Number.isInteger(err?.status) ? err.status : 500;
+    return Response.json({ error: err?.message || '操作失败' }, { status });
+  }
+}
+
+/** 有没有可以撤销的调整 */
+export async function GET() {
+  const user = await getCurrentUser();
+  if (!user) return Response.json({ error: '请先登录' }, { status: 401 });
+
+  const row = await lastUndoable(user.id);
+  return Response.json({
+    undoable: row ? { id: row.id, summary: row.summary, at: row.created_at } : null,
+  });
+}

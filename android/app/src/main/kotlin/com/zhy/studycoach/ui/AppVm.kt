@@ -186,6 +186,224 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     /** 今日总投入分钟数（任务实耗 + 自由自习，统一口径） */
     fun todayMinutes(): Int = store.todayTotalMinutes()
 
+    /* ---------------- 卷卷：建议 + 计划调整 ---------------- */
+
+    /** 当前建议（来自服务端真实数据算出的） */
+    var advice by mutableStateOf<com.zhy.studycoach.data.PetAdvice?>(null)
+        private set
+
+    /** 建议数据是否加载完成 */
+    var adviceLoading by mutableStateOf(false)
+        private set
+
+    /** 建议加载失败的原因（网络问题时显示 + 重试） */
+    var adviceError by mutableStateOf<String?>(null)
+        private set
+
+    /** 用户把今日建议卡片收起来了（记在本地，当天有效） */
+    var adviceHidden by mutableStateOf(
+        store.getSetting("advice_hidden_date", "") == com.zhy.studycoach.data.Store.today(),
+    )
+        private set
+
+    /** 卷卷浮球是否展开 */
+    var petOpen by mutableStateOf(false)
+
+    /**
+     * 气泡是否展开到完整内容。
+     *
+     * 分两级：收起态只显示一行（像朋友在旁边嘀咕一句），
+     * 展开才看完整的正文和操作——避免默认就铺一大块，
+     * 把任务和打卡挤下去。
+     */
+    var petExpanded by mutableStateOf(false)
+
+    /** 卷卷浮球是否被用户隐藏 */
+    var petFabHidden by mutableStateOf(store.getSetting("pet_fab_hidden", "0") == "1")
+        private set
+
+    /** 可撤销的调整 */
+    var undoable by mutableStateOf<com.zhy.studycoach.data.Undoable?>(null)
+        private set
+
+    /** 正在等待用户确认的计划调整 */
+    var pendingChange by mutableStateOf<com.zhy.studycoach.data.PlanChangePreview?>(null)
+
+    /** 确认/撤销中的状态 */
+    var changeBusy by mutableStateOf(false)
+        private set
+    var changeMessage by mutableStateOf<String?>(null)
+        private set
+
+    /** 拉今日建议。focusing 时也照拉（服务端会判断要不要主动推） */
+    fun loadAdvice() {
+        if (adviceLoading) return
+        adviceLoading = true
+        adviceError = null
+        viewModelScope.launch {
+            try {
+                val o = withContext(Dispatchers.IO) { remote.petAdvice(proactive = false) }
+                android.util.Log.d("StudyCoach", "advice: ${o.optString("advice")}")
+                advice = parseAdvice(o.optJSONObject("advice"))
+                o.optJSONObject("undoable")?.let {
+                    undoable = com.zhy.studycoach.data.Undoable(it.str("id"), it.str("summary"))
+                } ?: run { undoable = null }
+            } catch (e: Exception) {
+                adviceError = e.message ?: "拿不到建议"
+            } finally {
+                adviceLoading = false
+            }
+        }
+    }
+
+    /** 把服务端返回的建议 JSON 转成数据类 */
+    private fun parseAdvice(o: org.json.JSONObject?): com.zhy.studycoach.data.PetAdvice? {
+        if (o == null) return null
+        val actions = mutableListOf<com.zhy.studycoach.data.PetAction>()
+        o.optJSONArray("actions")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val a = arr.optJSONObject(i) ?: continue
+                val payload = a.optJSONObject("payload") ?: org.json.JSONObject()
+                actions += com.zhy.studycoach.data.PetAction(
+                    type = a.str("type"),
+                    label = a.str("label"),
+                    planId = payload.optString("planId").takeIf { it.isNotBlank() },
+                    index = if (payload.has("index")) payload.optInt("index") else null,
+                    date = payload.optString("date").takeIf { it.isNotBlank() },
+                )
+            }
+        }
+        return com.zhy.studycoach.data.PetAdvice(
+            kind = o.optString("kind"),
+            title = o.optString("title"),
+            body = o.optString("body"),
+            reason = o.optString("reason"),
+            actions = actions,
+        )
+    }
+
+    fun dismissAdviceCard() {
+        adviceHidden = true
+        store.setSetting("advice_hidden_date", com.zhy.studycoach.data.Store.today())
+    }
+
+    fun hidePetFab() {
+        petFabHidden = true
+        petOpen = false
+        store.setSetting("pet_fab_hidden", "1")
+    }
+
+    fun showPetFab() {
+        petFabHidden = false
+        store.setSetting("pet_fab_hidden", "0")
+    }
+
+    /** 预览一次调整（用户点建议里的动作时调用） */
+    fun previewChange(type: String, planId: String, extra: org.json.JSONObject? = null) {
+        if (changeBusy) return
+        changeBusy = true
+        changeMessage = null
+        viewModelScope.launch {
+            try {
+                pendingChange = withContext(Dispatchers.IO) { remote.petPlanPreview(type, planId, extra) }
+            } catch (e: Exception) {
+                changeMessage = e.message ?: "算不出这个调整"
+            } finally {
+                changeBusy = false
+            }
+        }
+    }
+
+    fun cancelChange() {
+        pendingChange = null
+        changeMessage = null
+    }
+
+    /** 确认执行 */
+    fun applyChange(onDone: () -> Unit = {}) {
+        val pc = pendingChange ?: return
+        if (changeBusy) return
+        changeBusy = true
+        viewModelScope.launch {
+            try {
+                val id = withContext(Dispatchers.IO) {
+                    remote.petPlanApply(pc.type, pc.planId, pc.planJson, pc.summary)
+                }
+                undoable = com.zhy.studycoach.data.Undoable(id, pc.summary)
+                changeMessage = "改好了。不满意可以点撤销。"
+                pendingChange = null
+                // 拉最新计划，让首页、计划页立刻同步
+                syncAll(silent = true)
+                refresh()
+                loadAdvice()
+                onDone()
+            } catch (e: Exception) {
+                changeMessage = e.message ?: "改失败了"
+            } finally {
+                changeBusy = false
+            }
+        }
+    }
+
+    /** 撤销最近一次调整 */
+    fun undoChange() {
+        if (changeBusy) return
+        changeBusy = true
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { remote.petPlanUndo(undoable?.id) }
+                changeMessage = "已经撤销了。"
+                undoable = null
+                syncAll(silent = true)
+                refresh()
+                loadAdvice()
+            } catch (e: Exception) {
+                changeMessage = e.message ?: "撤销失败"
+            } finally {
+                changeBusy = false
+            }
+        }
+    }
+
+    fun clearChangeMessage() {
+        changeMessage = null
+    }
+
+    /**
+     * 把服务端返回的 preview JSON 转成确认弹窗要的数据。
+     *
+     * 和 /api/pet/plan 的预览格式完全一致，所以聊天和点卡片
+     * 走的是同一个对话框，用户看到的说明也一样。
+     */
+    private fun previewFromServer(o: org.json.JSONObject): com.zhy.studycoach.data.PlanChangePreview {
+        val diff = o.optJSONObject("diff") ?: org.json.JSONObject()
+        val samples = mutableListOf<com.zhy.studycoach.data.ChangeSample>()
+        diff.optJSONArray("sample")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val s = arr.optJSONObject(i) ?: continue
+                samples += com.zhy.studycoach.data.ChangeSample(
+                    date = s.optString("date"),
+                    beforeCount = s.optInt("beforeCount"),
+                    afterCount = s.optInt("afterCount"),
+                    beforeHours = s.optDouble("beforeHours", 0.0),
+                    afterHours = s.optDouble("afterHours", 0.0),
+                )
+            }
+        }
+        return com.zhy.studycoach.data.PlanChangePreview(
+            type = o.optString("type"),
+            planId = o.optString("planId"),
+            title = o.optString("title"),
+            summary = o.optString("summary"),
+            changedDays = diff.optInt("changedDays"),
+            frozenDays = diff.optInt("frozenDays"),
+            hoursBefore = diff.optDouble("hoursBefore", 0.0),
+            hoursAfter = diff.optDouble("hoursAfter", 0.0),
+            samples = samples,
+            planJson = o.optJSONObject("plan")?.toString() ?: "{}",
+        )
+    }
+
     var plans by mutableStateOf<List<PlanRecord>>(emptyList())
         private set
     var selectedId by mutableStateOf<String?>(null)
@@ -577,6 +795,38 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         )
 
         val type = action?.str("type").orEmpty()
+
+        // 本轮新增的计划调整类动作：服务端已经算好预览（preview），
+        // 直接转成确认弹窗——和点建议卡片走的是同一个对话框。
+        val previewObj = o.optJSONObject("preview")
+        if (type in listOf("reschedule", "trim_hours", "limit_today", "mastered") && previewObj != null) {
+            pendingChange = previewFromServer(previewObj)
+            return
+        }
+
+        // analyze 是纯分析，没有改动；把真实数字整理成一条消息给用户看
+        if (type == "analyze") {
+            val sensing = previewObj?.optJSONObject("sensing")
+            if (sensing != null) {
+                val today = sensing.optJSONObject("today")
+                val recent = sensing.optJSONObject("recent")
+                val lines = buildList {
+                    today?.let {
+                        add("今天 ${it.optInt("done")}/${it.optInt("total")} 项，实际 ${it.optInt("actualMinutes")} 分钟")
+                    }
+                    recent?.let {
+                        if (it.optInt("due") > 0) {
+                            add("最近 7 天 ${it.optInt("done")}/${it.optInt("due")} 项（${it.optInt("rate")}%）")
+                        }
+                    }
+                }
+                if (lines.isNotEmpty()) {
+                    petChatTurns = petChatTurns + PetTurn.Note(lines.joinToString(" · "), ok = true)
+                }
+            }
+            return
+        }
+
         when {
             type.isBlank() || type == "none" -> Unit
 
@@ -886,6 +1136,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
                 // 数据变了，让界面重新读
                 if (report.plansAdded > 0 || report.plansUpdated > 0 || report.plansRemoved > 0) {
+                    // 先把本地缓存读进 plans，再 bump version 让界面重组。
+                    // 只 bump 不 refresh 的话，activePlans 还是旧的空列表。
+                    refresh()
                     version += 1
                     // 本地原来一份都没有（比如刚登录），要把当前选中的计划补上
                     if (selectedId.isNullOrBlank()) {

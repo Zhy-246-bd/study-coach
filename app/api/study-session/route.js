@@ -35,6 +35,7 @@ export async function POST(request) {
     if (action === 'start') {
       const session = await startSession(user.id, {
         taskId: body.taskId,
+        taskDate: body.taskDate,
         taskIndex: body.taskIndex,
         mode: body.mode,
         pomodoroMin: body.pomodoroMin,
@@ -65,6 +66,9 @@ export async function POST(request) {
 
     return Response.json({ error: `未知 action: ${action}` }, { status: 400 });
   } catch (err) {
-    return Response.json({ error: err?.message || '操作失败' }, { status: 400 });
+    // 校验类错误带 status（400/404），其他算 500。
+    // 这样前端能区分「参数不对」和「服务器炸了」
+    const status = err?.status && Number.isInteger(err.status) ? err.status : 400;
+    return Response.json({ error: err?.message || '操作失败' }, { status });
   }
 }

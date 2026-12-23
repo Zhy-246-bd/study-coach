@@ -36,15 +36,23 @@ fun TodayScreen(
     vm: AppVm,
     onStartFocus: (Task?, String) -> Unit = { _, _ -> },
     onOpenFocusFree: () -> Unit = {},
+    onOpenPlan: (com.zhy.studycoach.data.PlanRecord) -> Unit = {},
+    onOpenChat: () -> Unit = {},
 ) {
     @Suppress("UNUSED_VARIABLE") val bump = vm.version
     val today = Store.today()
 
     // 所有未归档计划的今日任务
     data class Group(val planId: String, val title: String, val tasks: List<Task>, val marks: Map<String, String>)
-    val groups = vm.activePlans.mapNotNull { p ->
-        val ts = vm.store.tasksOn(p, today)
-        if (ts.isEmpty()) null else Group(p.id, p.title, ts, vm.store.marks(p.id))
+
+    // 用 remember(bump) 包一层：
+    // activePlans 是从 vm.plans 派生的普通 getter，Compose 不会主动观察它。
+    // 不包的话，云端同步下来之后界面还停在「还没有计划」。
+    val groups = remember(bump) {
+        vm.activePlans.mapNotNull { p ->
+            val ts = vm.store.tasksOn(p, today)
+            if (ts.isEmpty()) null else Group(p.id, p.title, ts, vm.store.marks(p.id))
+        }
     }
 
     val allTasks = groups.flatMap { g -> g.tasks.map { g to it } }
@@ -83,10 +91,13 @@ fun TodayScreen(
         return
     }
 
+    Column(Modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+        // 底部留够 96dp：卷卷浮球在右下角，最后几行的打卡框和
+        // 专注按钮不能被它压住（能滚动到底，但滚到底时也不重叠）
+        contentPadding = PaddingValues(top = 12.dp, bottom = 180.dp),
     ) {
         // ---------- 顶部：日期 + 总进度 ----------
         item {
@@ -117,6 +128,28 @@ fun TodayScreen(
         vm.petLine?.let { line ->
             item {
                 PetSayCard(line = line, poke = vm.petPoke, onDismiss = { vm.clearPetLine() })
+            }
+        }
+
+        // ---------- 卷卷建议 ----------
+        //
+        // 不再在首屏铺大块卡片（用户明确要求：任务和打卡是主角）。
+        // 建议由右下角卷卷旁边的一行小气泡承载，展开才看全文。
+        // 这里只在「拿不到建议」时给一个能重试的窄条。
+        vm.adviceError?.let { err ->
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "卷卷暂时联系不上" + ": " + err,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { vm.loadAdvice() }) { Text("重试", fontSize = 11.sp) }
+                }
             }
         }
 
@@ -266,14 +299,19 @@ fun TodayScreen(
             }
         }
 
-        item {
-            Text(
-                "点方框打卡，点 ▶ 是对着这一项专注。数据存在手机本地，关掉应用也不会丢。",
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-        }
+    }
+
+    // 说明文字固定在列表下方（不随列表滚动）。
+    // 右边留出 96dp 给卷卷（猫头鹰 + 它上方的小气泡），
+    // 这样无论列表多长、气泡有没有展开，都不会压住文字。
+    Text(
+        "点方框打卡，点 ▶ 是对着这一项专注。数据存在手机本地，关掉应用也不会丢。",
+        fontSize = 11.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .padding(start = 16.dp, end = 96.dp, top = 6.dp, bottom = 6.dp),
+    )
+    Spacer(Modifier.height(104.dp))
     }
 
     // 改实际用时：只改这条打卡的时长，不影响任务本身的预计时长

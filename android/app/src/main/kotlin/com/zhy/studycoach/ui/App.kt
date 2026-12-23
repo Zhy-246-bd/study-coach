@@ -21,7 +21,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zhy.studycoach.ui.theme.StudyCoachTheme
 
@@ -49,6 +62,7 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
             if (vm.loggedIn) {
                 vm.refresh()
                 vm.syncAll(silent = true)
+                vm.loadAdvice()
             }
         }
 
@@ -90,7 +104,9 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
             return@StudyCoachTheme
         }
 
-        Scaffold(
+        // 卷卷和确认弹窗都浮在 Scaffold 之上
+        Box(Modifier.fillMaxSize()) {
+            Scaffold(
             bottomBar = {
                 // 统计并到「计划」页里了，底部只留三个
                 val labels = listOf("今天", "计划", "我的")
@@ -193,6 +209,131 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
                     }
                 }
             }
+/* ---------- 卷卷：站在右下角的猫头鹰 ---------- */
+            //
+            // 只在主界面显示：
+            //   - 专注页已经全屏返回了，不会走到这
+            //   - 用户主动隐藏后不显示
+            //   - 位置避开底部导航；在「今天」页再往上抬，
+            //     让最后一个任务行的打卡框和专注按钮不被压住
+            if (!vm.petFabHidden && mePage == MePage.Root) {
+                val adviceLine = vm.advice?.let { it.title.ifBlank { it.body } }.orEmpty()
+
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(
+                            end = 10.dp,
+                            bottom = if (tab == 0) 108.dp else 86.dp,
+                        ),
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.Bottom,
+                    ) {
+                        if (vm.petOpen) {
+                            PetBubble(
+                                line = vm.advice?.body ?: "有什么要问的，直接说。",
+                                advice = vm.advice,
+                                expanded = vm.petExpanded,
+                                onExpand = { vm.petExpanded = true },
+                                onAction = { type, a ->
+                                    val act = a.actions.firstOrNull()
+                                    if (type == "open_plan") {
+                                        act?.planId?.let { pid ->
+                                            vm.plans.firstOrNull { it.id == pid }?.let {
+                                                tab = 1
+                                                detailPlan = it
+                                            }
+                                        }
+                                        vm.petOpen = false
+                                    } else if (act?.type == "focus_task" && act.index != null && act.planId != null) {
+                                        val plan = vm.plans.firstOrNull { it.id == act.planId }
+                                        val day = act.date ?: com.zhy.studycoach.data.Store.today()
+                                        vm.focusTask = plan?.let {
+                                            vm.store.tasksOn(it, day).firstOrNull { t -> t.index == act.index }
+                                        }
+                                        vm.focusTaskPlanTitle = plan?.title ?: ""
+                                        focusOpen = true
+                                        vm.petOpen = false
+                                    } else if (act != null && act.planId != null) {
+                                        vm.previewChange(act.type, act.planId)
+                                        vm.petOpen = false
+                                    }
+                                },
+                                onOpenChat = {
+                                    tab = 2
+                                    mePage = MePage.PetChat
+                                    vm.petOpen = false
+                                },
+                                onDismiss = { vm.petOpen = false },
+                                modifier = Modifier.padding(bottom = 6.dp),
+                            )
+                        } else if (adviceLine.isNotBlank() && tab == 0) {
+                            // 收起态：一行小气泡，放在猫头鹰上方。
+                            // 列表底部已经留了 96dp 空白，不会压住说明文字。
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                shadowElevation = 2.dp,
+                                modifier = Modifier
+                                    .widthIn(max = 204.dp)
+                                    .padding(bottom = 6.dp)
+                                    .clickable { vm.petOpen = true; vm.petExpanded = false },
+                            ) {
+                                Text(
+                                    adviceLine,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 16.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                )
+                            }
+                        }
+
+                        PetOwl(
+                            visible = true,
+                            hasAdvice = vm.advice != null,
+                            expanded = vm.petOpen,
+                            onClick = {
+                                vm.petOpen = !vm.petOpen
+                                if (!vm.petOpen) vm.petExpanded = false
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        /* ---------- 调整确认弹窗 ---------- */
+        //
+        // 涉及改计划的操作都在这里过一遍：
+        // 摊开改了什么、影响哪几天、时长怎么变，
+        // 用户点「就这么改」才真的落库。
+        vm.pendingChange?.let { pc ->
+            PlanChangeDialog(
+                preview = pc,
+                busy = vm.changeBusy,
+                onConfirm = { vm.applyChange() },
+                onCancel = { vm.cancelChange() },
+            )
+        }
+
+        /* ---------- 调整结果提示 ---------- */
+        vm.changeMessage?.let { msg ->
+            Snackbar(
+                modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+                action = {
+                    if (vm.undoable != null) {
+                        TextButton(onClick = { vm.undoChange() }) { Text("撤销") }
+                    } else {
+                        TextButton(onClick = { vm.clearChangeMessage() }) { Text("好") }
+                    }
+                },
+            ) { Text(msg) }
+        }
         }
     }
 }

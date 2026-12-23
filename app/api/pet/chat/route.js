@@ -11,6 +11,21 @@ import {
 } from '@/lib/plan-draft';
 import { all } from '@/lib/db';
 import { parseDate, fmtDate, addDays } from '@/lib/dates';
+import { buildSensing } from '@/lib/pet-sense';
+import {
+  memoryBrief,
+  recentChat,
+  pushChat,
+  remember,
+  learnFromSensing,
+} from '@/lib/pet-memory';
+import {
+  previewReschedule,
+  previewTrim,
+  previewLimitToday,
+  previewMastered,
+  lastUndoable,
+} from '@/lib/pet-exec';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -58,6 +73,16 @@ export async function POST(request) {
       delete draft.syllabus_none;
     }
 
+    // 卷卷看到的真实状态 + 它记住的事。
+    // 任一拿不到都降级处理——记忆模块挂了也不能聊不了天。
+    const context = {
+      sensing: await buildSensing(user.id).catch(() => null),
+      memory: await memoryBrief(user.id).catch(() => ''),
+    };
+
+    // 先把用户这句存进对话历史（下一轮就有上下文了）
+    pushChat(user.id, 'user', message).catch(() => {});
+
     const parsed = await parseIntent({
       message,
       plans,
@@ -65,6 +90,8 @@ export async function POST(request) {
       currentHours: currentForPrompt ? Math.round(currentForPrompt * 10) / 10 : null,
       history: Array.isArray(body?.history) ? body.history : [],
       draft,
+      memory: context.memory,
+      sensing: context.sensing,
     });
 
     let reply = parsed.reply;
@@ -215,11 +242,139 @@ export async function POST(request) {
       autoApply = false;
     }
 
+    /* ---------- 计划调整类动作 ----------
+     *
+     * 这几个动作一律**先算预览**，把改了什么、影响哪几天摊给用户看，
+     * 他点确认才落库。所以 autoApply 全部为 false。
+     */
+    let preview = null;
+    if (['reschedule', 'trim_hours', 'limit_today', 'mastered', 'analyze'].includes(action.type)) {
+      autoApply = false;
+
+      // 选目标计划：优先用户点名的那份，否则今天有任务、剩余天数最少的那份
+      const named = action.plan
+        ? plans.find((p) => p.title.includes(action.plan) || action.plan.includes(p.title))
+        : null;
+      const withToday = plans.filter((p) =>
+        (p.plan?.days || []).some((d) => d.date === today && (d.tasks || []).length > 0),
+      );
+      const pool = withToday.length ? withToday : (stillRunning.length ? stillRunning : plans);
+      const auto = pool.slice().sort((a, b) => (a.plan?.days?.length || 0) - (b.plan?.days?.length || 0))[0];
+      const picked = named || auto || null;
+
+      try {
+        if (action.type === 'analyze') {
+          // 纯分析：不改计划，只把真实数字整理出来交给前端渲染
+          const days = [7, 30, 90].includes(Number(action.days)) ? Number(action.days) : 7;
+          preview = {
+            type: 'analyze',
+            days,
+            sensing: context.sensing
+              ? {
+                  today: context.sensing.today,
+                  recent: context.sensing.recent,
+                  plans: context.sensing.plans.map((p) => ({
+                    title: p.title,
+                    completionRate: p.completionRate,
+                    doneTasks: p.doneTasks,
+                    totalTasks: p.totalTasks,
+                    overdueCount: p.overdueCount,
+                    daysLeft: p.daysLeft,
+                  })),
+                }
+              : null,
+          };
+          summary = '';
+        } else if (!picked) {
+          reply = '你还没有可以调整的计划。';
+          action = { type: 'none' };
+        } else if (action.type === 'reschedule') {
+          // from 可能是"明天"/"今天"/具体日期
+          let fromDate;
+          if (/明天/.test(action.from || '')) fromDate = fmtDate(addDays(parseDate(today), 1));
+          else if (/今天/.test(action.from || '')) fromDate = today;
+          else if (/^\d{4}-\d{2}-\d{2}$/.test(action.from || '')) fromDate = action.from;
+
+          const r = await previewReschedule({
+            userId: user.id,
+            planId: picked.id,
+            fromDate,
+            factor: 1,
+          });
+          preview = { type: 'reschedule', planId: picked.id, title: r.title, diff: r.diff, plan: r.preview };
+          summary = r.summary;
+        } else if (action.type === 'trim_hours') {
+          const f = Math.min(1, Math.max(0.2, Number(action.factor) || 0.7));
+          const r = await previewTrim({ userId: user.id, planId: picked.id, factor: f });
+          preview = { type: 'trim_hours', planId: picked.id, title: r.title, diff: r.diff, plan: r.preview, factor: f };
+          summary = r.summary;
+        } else if (action.type === 'limit_today') {
+          const minutes = Math.min(720, Math.max(5, Number(action.minutes) || 30));
+          const r = await previewLimitToday({ userId: user.id, planId: picked.id, minutes });
+          preview = {
+            type: 'limit_today',
+            planId: picked.id,
+            title: r.title,
+            diff: r.diff,
+            plan: r.preview,
+            movedTo: r.movedTo || null,
+            minutes,
+          };
+          summary = r.summary;
+        } else if (action.type === 'mastered') {
+          const keywords = Array.isArray(action.keywords)
+            ? action.keywords.filter((k) => typeof k === 'string' && k.trim()).slice(0, 6)
+            : [];
+          if (keywords.length === 0) {
+            reply = '是哪几章？说一下大概的名字，我照着找。';
+            action = { type: 'none' };
+          } else {
+            const r = await previewMastered({ userId: user.id, planId: picked.id, keywords });
+            preview = {
+              type: 'mastered',
+              planId: picked.id,
+              title: r.title,
+              diff: r.diff,
+              plan: r.preview,
+              keywords,
+              touched: r.touched,
+              touchedCount: r.touchedCount,
+            };
+            summary = r.summary;
+          }
+        }
+      } catch (e) {
+        // 算不出来就说清楚，别让用户以为改好了
+        reply = e?.message || '这个调整没算出来，换个说法试试？';
+        action = { type: 'none' };
+        summary = '';
+        preview = null;
+      }
+    }
+
+    // 把卷卷的回复也存进对话历史
+    pushChat(user.id, 'pet', reply, { action: action.type }).catch(() => {});
+
+    // 从这一轮里学点记忆：用户明确说了偏好就记下来
+    if (action.type === 'trim_hours') {
+      remember(user.id, 'preference', '想要更轻的任务量').catch(() => {});
+    } else if (action.type === 'mastered') {
+      for (const k of action.keywords || []) {
+        remember(user.id, 'goal', `已掌握：${k}`).catch(() => {});
+      }
+    } else if (action.type === 'limit_today') {
+      remember(user.id, 'pattern', `有时一天只有 ${action.minutes || 30} 分钟`).catch(() => {});
+    }
+
+    // 顺手用真实数据刷新一遍记忆
+    if (context.sensing) learnFromSensing(user.id, context.sensing).catch(() => {});
+
     return Response.json({
       reply,
       action,
       summary,
       autoApply,
+      preview,
       perf,
       currentHours,
       // 当前收集到的新计划草稿 + 还缺什么，客户端要原样存着下一轮带回来。

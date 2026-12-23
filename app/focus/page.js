@@ -48,6 +48,9 @@ export default async function FocusPage({ searchParams }) {
           task = {
             id: planId,
             index,
+            // 任务属于计划里的哪一天。跨天计时时结算要用它，
+            // 不能用"今天是几号"
+            date: today,
             content: t.content,
             estimatedHours: Number(t.estimated_hours) || 0,
             planTitle: group?.planTitle || record.plan?.goal?.title || '计划',

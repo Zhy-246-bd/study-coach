@@ -185,6 +185,7 @@ export default function FocusClient({
         action: 'start',
         mode: taskMode ? 'task' : pomodoroOn ? 'pomodoro' : 'free',
         taskId: taskMode ? task.id : undefined,
+        taskDate: taskMode ? task.date : undefined,
         taskIndex: taskMode ? task.index : undefined,
         pomodoroMin: pomodoroOn ? pomodoroMin : undefined,
       });
