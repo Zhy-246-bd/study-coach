@@ -271,9 +271,17 @@ fun FocusScreen(
                     } else {
                         Text("自由自习记好了。", fontSize = 13.sp)
                     }
-                    if (sum.netMs > 0) {
-                        Spacer(Modifier.height(8.dp))
-                        Text("净学习 ${sum.netMs / 1000} 秒", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!sum.tooShort) {
+                        Spacer(Modifier.height(12.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Spacer(Modifier.height(10.dp))
+                        SummaryRow("今天累计", "${sum.todayMinutes} 分钟")
+                        if (sum.todayTotal > 0) {
+                            SummaryRow("今天完成", "${sum.todayDone} / ${sum.todayTotal} 项")
+                        }
+                        if (sum.streak > 0) {
+                            SummaryRow("连续学习", "${sum.streak} 天")
+                        }
                     }
                 }
             },
@@ -289,6 +297,26 @@ fun FocusScreen(
                     TextButton(onClick = { vm.dismissSummary() }) { Text("先不标记") }
                 }
             },
+        )
+    }
+}
+
+@Composable
+private fun SummaryRow(label: String, value: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            value,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
         )
     }
 }

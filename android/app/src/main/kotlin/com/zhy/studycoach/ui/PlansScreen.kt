@@ -87,9 +87,34 @@ fun PlansScreen(vm: AppVm, onOpenDetail: (PlanRecord) -> Unit = {}) {
             }
         }
 
-        // 未归档在前、已归档折叠在后
-        items(vm.activePlans, key = { it.id }) { p ->
-            PlanCard(vm, p, selected = p.id == vm.selectedId, onOpenDetail = onOpenDetail)
+        // 按状态分组：进行中 / 已完成 / 已到期 / 已归档
+        @Suppress("UNUSED_VARIABLE") val bump = vm.version
+        val grouped = vm.activePlans.groupBy { p -> summarizePlan(vm, p).status }
+        if (vm.activePlans.isNotEmpty()) {
+            val order = listOf(
+                PlanStatus.Active to "进行中",
+                PlanStatus.Upcoming to "未开始",
+                PlanStatus.Done to "已完成",
+                PlanStatus.Ended to "已到期",
+            )
+            for ((status, label) in order) {
+                val list = grouped[status] ?: continue
+                item(key = "h-$status") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "$label · ${list.size}",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                items(list, key = { it.id }) { p ->
+                    PlanCard(vm, p, selected = p.id == vm.selectedId, onOpenDetail = onOpenDetail)
+                }
+            }
         }
 
         if (vm.archivedPlans.isNotEmpty()) {

@@ -135,6 +135,12 @@ export default function PlanList({ plans }) {
     );
   }
 
+  // 按状态分组：进行中 / 未开始 / 已完成 / 已到期 / 已归档
+  const STATUS_ORDER = ['active', 'upcoming', 'done', 'ended', 'archived'];
+  const grouped = STATUS_ORDER
+    .map((st) => ({ st, list: visible.filter((x) => x.status === st), label: STATUS_LABEL[st] || st }))
+    .filter((g) => g.list.length > 0);
+
   return (
     <>
       {selecting ? (
@@ -153,100 +159,106 @@ export default function PlanList({ plans }) {
 
       {error && <p className="form-error">{error}</p>}
 
-      <ul className="plan-list">
-        {visible.map((p) => {
-          const isOn = selected.has(p.id);
-          const menuOpen = openMenu === p.id;
+      {grouped.map((g) => (
+        <li key={g.st} className="plan-group">
+          <p className="plan-group-title">{g.label} · {g.list.length}</p>
+          <ul className="plan-list">
+            {g.list.map((p) => {
+              const isOn = selected.has(p.id);
+              const menuOpen = openMenu === p.id;
 
-          const press = selecting
-            ? {}
-            : {
-                onTouchStart: () => pressStart(p.id),
-                onTouchEnd: pressEnd,
-                onTouchMove: pressEnd,
-                onMouseDown: () => pressStart(p.id),
-                onMouseUp: pressEnd,
-                onMouseLeave: pressEnd,
-                onContextMenu: (e) => e.preventDefault(),
-              };
+              const press = selecting
+                ? {}
+                : {
+                    onTouchStart: () => pressStart(p.id),
+                    onTouchEnd: pressEnd,
+                    onTouchMove: pressEnd,
+                    onMouseDown: () => pressStart(p.id),
+                    onMouseUp: pressEnd,
+                    onMouseLeave: pressEnd,
+                    onContextMenu: (e) => e.preventDefault(),
+                  };
 
-          return (
-            <li key={p.id} className={`plan-card ${isOn ? 'sel' : ''} st-${p.status}`} {...press}>
-              <div className="pc-top">
-                {selecting ? (
-                  <button type="button" className="pc-check" onClick={() => toggle(p.id)}>
-                    {isOn ? '✓' : ''}
-                  </button>
-                ) : null}
+              return (
+                <li key={p.id} className={`plan-card ${isOn ? 'sel' : ''} st-${p.status}`} {...press}>
+                  <div className="pc-top">
+                    {selecting ? (
+                      <button type="button" className="pc-check" onClick={() => toggle(p.id)}>
+                        {isOn ? '✓' : ''}
+                      </button>
+                    ) : null}
 
-                <Link className="pc-main" href={`/plan/${p.id}`}>
-                  <div className="pc-head">
-                    <span className="pc-title">{p.title}</span>
-                    <span className={`pc-status st-${p.status}`}>
-                      {STATUS_LABEL[p.status] || p.status}
-                    </span>
+                    <Link className="pc-main" href={`/plan/${p.id}`}>
+                      <div className="pc-head">
+                        <span className="pc-title">{p.title}</span>
+                        <span className={`pc-status st-${p.status}`}>
+                          {STATUS_LABEL[p.status] || p.status}
+                        </span>
+                      </div>
+
+                      <div className="pc-progress">
+                        <span className="pc-bar">
+                          <span style={{ width: `${p.rate}%` }} />
+                        </span>
+                        <span className="pc-pct">{p.rate}%</span>
+                      </div>
+
+                      <div className="pc-meta">
+                        <span>{p.done_tasks}/{p.total_tasks} 项</span>
+                        <span className="pc-dot">·</span>
+                        <span>
+                          {p.status === 'ended' || p.status === 'archived'
+                            ? `${p.end_date} 截止`
+                            : p.remain_days > 0
+                              ? `还剩 ${p.remain_days} 天`
+                              : '今天到期'}
+                        </span>
+                      </div>
+                    </Link>
+
+                    {!selecting && (
+                      <button
+                        type="button"
+                        className="pc-more"
+                        aria-label="管理"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          setOpenMenu(menuOpen ? null : p.id);
+                        }}
+                      >
+                        ⋯
+                      </button>
+                    )}
                   </div>
 
-                  <div className="pc-progress">
-                    <span className="pc-bar">
-                      <span style={{ width: `${p.rate}%` }} />
-                    </span>
-                    <span className="pc-pct">{p.rate}%</span>
-                  </div>
+                  {menuOpen && !selecting && (
+                    <div className="pc-menu">
+                      <Link href={`/plan/${p.id}`} className="pc-menu-item">查看计划</Link>
+                      <button
+                        type="button"
+                        className="pc-menu-item"
+                        disabled={busy}
+                        onClick={() => toggleArchive(p.id, p.status !== 'archived')}
+                      >
+                        {p.status === 'archived' ? '取消归档' : '归档'}
+                      </button>
+                      <button
+                        type="button"
+                        className="pc-menu-item danger"
+                        disabled={busy}
+                        onClick={() => removeOne(p.id, p.title)}
+                      >
+                        删除
+                      </button>
+                    </div>
+                  )}
+                </li>
+              );
 
-                  <div className="pc-meta">
-                    <span>{p.done_tasks}/{p.total_tasks} 项</span>
-                    <span className="pc-dot">·</span>
-                    <span>
-                      {p.status === 'ended' || p.status === 'archived'
-                        ? `${p.end_date} 截止`
-                        : p.remain_days > 0
-                          ? `还剩 ${p.remain_days} 天`
-                          : '今天到期'}
-                    </span>
-                  </div>
-                </Link>
-
-                {!selecting && (
-                  <button
-                    type="button"
-                    className="pc-more"
-                    aria-label="管理"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setOpenMenu(menuOpen ? null : p.id);
-                    }}
-                  >
-                    ⋯
-                  </button>
-                )}
-              </div>
-
-              {menuOpen && !selecting && (
-                <div className="pc-menu">
-                  <Link href={`/plan/${p.id}`} className="pc-menu-item">查看计划</Link>
-                  <button
-                    type="button"
-                    className="pc-menu-item"
-                    disabled={busy}
-                    onClick={() => toggleArchive(p.id, p.status !== 'archived')}
-                  >
-                    {p.status === 'archived' ? '取消归档' : '归档'}
-                  </button>
-                  <button
-                    type="button"
-                    className="pc-menu-item danger"
-                    disabled={busy}
-                    onClick={() => removeOne(p.id, p.title)}
-                  >
-                    删除
-                  </button>
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+            })}
+          </ul>
+        </li>
+      ))}
 
       {archivedCount > 0 && (
         <button

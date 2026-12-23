@@ -24,6 +24,8 @@ import {
   previewTrim,
   previewLimitToday,
   previewMastered,
+  previewSkipTask,
+  previewDeadline,
   lastUndoable,
 } from '@/lib/pet-exec';
 
@@ -248,7 +250,7 @@ export async function POST(request) {
      * 他点确认才落库。所以 autoApply 全部为 false。
      */
     let preview = null;
-    if (['reschedule', 'trim_hours', 'limit_today', 'mastered', 'analyze'].includes(action.type)) {
+    if (['reschedule', 'trim_hours', 'limit_today', 'mastered', 'analyze', 'skip_task', 'set_deadline'].includes(action.type)) {
       autoApply = false;
 
       // 选目标计划：优先用户点名的那份，否则今天有任务、剩余天数最少的那份
@@ -342,6 +344,46 @@ export async function POST(request) {
             };
             summary = r.summary;
           }
+        } else if (action.type === 'skip_task') {
+          // 定位到那一天的那一项：有 index 用 index，否则用 content 匹配
+          const p2 = picked.plan;
+          const day = (p2.days || []).find((d) => d.date === action.date);
+          let target = null;
+          if (day) {
+            if (action.index >= 0) {
+              target = (day.tasks || []).find((t) => (t.index ?? 0) === action.index);
+            } else if (action.content) {
+              target = (day.tasks || []).find((t) => String(t.content || '').includes(action.content));
+            }
+          }
+          if (!target) {
+            reply = '没找到那一天的这一项，说清楚是哪天的哪项？';
+            action = { type: 'none' };
+          } else {
+            const idx = target.index ?? 0;
+            const r = await previewSkipTask({ userId: user.id, planId: picked.id, date: action.date, index: idx });
+            preview = {
+              type: 'skip_task',
+              planId: picked.id,
+              title: r.title,
+              diff: r.diff,
+              plan: r.plan,
+              task: r.task,
+            };
+            summary = r.summary;
+          }
+        } else if (action.type === 'set_deadline') {
+          const r = await previewDeadline({ userId: user.id, planId: picked.id, newEndDate: action.date });
+          preview = {
+            type: 'set_deadline',
+            planId: picked.id,
+            title: r.title,
+            diff: r.diff,
+            plan: r.plan,
+            newEndDate: r.newEndDate,
+            totalDays: r.totalDays,
+          };
+          summary = r.summary;
         }
       } catch (e) {
         // 算不出来就说清楚，别让用户以为改好了

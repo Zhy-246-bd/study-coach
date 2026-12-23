@@ -96,6 +96,8 @@ class Store(context: Context) {
     private val db = StudyDb(context.applicationContext)
 
     companion object {
+        /** 超过这么久没动，就当作 App 挂掉后的残留。与服务端 STALE_HOURS=3 对齐 */
+        const val STALE_MS = 3L * 60 * 60 * 1000
         fun today(): String =
             SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
@@ -275,9 +277,17 @@ class Store(context: Context) {
         return currentSession()!!
     }
 
-    /** 收尾所有没结束的旧会话：按已过时间算净时长，但不超过 8 小时 */
-    private fun closeStaleSessions() {
-        val now = System.currentTimeMillis()
+    /**
+     * 收尾「异常遗留」的会话。
+     *
+     * 两种情况：
+     *   - 超过 STALE_MS（默认 3 小时，与服务端 STALE_HOURS=3 对齐）没有任何活动
+     *     → 视为 App 崩溃/被杀后的残留，按「最后活动时刻」收尾：
+     *     暂停着按暂停时刻，否则按开始时刻 + 已累计暂停。
+     *     不能拿 now 当结束时间，否则关掉的那几小时也会被算成学习。
+     *   - 还在 STALE 内 → 用户可能只是切了后台，按 now 收尾。
+     */
+    fun closeStaleSessions(now: Long = System.currentTimeMillis(), staleMs: Long = STALE_MS) {
         db.readableDatabase.rawQuery(
             "SELECT id, started_at, paused_ms, paused_at FROM focus_sessions WHERE ended_at IS NULL",
             null,
@@ -288,7 +298,10 @@ class Store(context: Context) {
                 val started = c.getLong(1)
                 val pausedMs = c.getLong(2)
                 val pausedAt = if (c.isNull(3)) null else c.getLong(3)
-                val end = pausedAt ?: now
+
+                // 最后一次活动时刻：暂停中 = 暂停那一刻；否则 = now
+                val lastActivity = pausedAt ?: now
+                val end: Long = if (now - lastActivity > staleMs) lastActivity else now
                 val net = FocusSessionMath.net(end - started, pausedMs)
                 rows += arrayOf(id, end, net)
             }
@@ -299,6 +312,15 @@ class Store(context: Context) {
                 )
             }
         }
+    }
+
+    /**
+     * 这个会话是不是太久没动了（应视为异常残留，不当成正在学恢复）。
+     * 暂停中的会话不算 stale（暂停本身就会停很久）。
+     */
+    fun isStaleSession(s: FocusSession, now: Long = System.currentTimeMillis()): Boolean {
+        if (s.pausedAt != null) return false
+        return now - s.startedAt > STALE_MS
     }
 
     fun pauseSession(now: Long = System.currentTimeMillis()): FocusSession? {

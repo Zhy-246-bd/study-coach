@@ -5,6 +5,8 @@ import {
   previewTrim,
   previewLimitToday,
   previewMastered,
+  previewSkipTask,
+  previewDeadline,
   applyChange,
   undoChange,
   lastUndoable,
@@ -103,6 +105,19 @@ export async function POST(request) {
         planId,
         keywords: body.keywords || [],
       });
+    } else if (type === 'skip_task') {
+      result = await previewSkipTask({
+        userId: user.id,
+        planId,
+        date: body.date,
+        index: Number(body.index) || 0,
+      });
+    } else if (type === 'set_deadline') {
+      result = await previewDeadline({
+        userId: user.id,
+        planId,
+        newEndDate: body.date || body.newEndDate,
+      });
     } else {
       return Response.json({ error: `不支持的调整类型：${type}` }, { status: 400 });
     }
@@ -117,7 +132,11 @@ export async function POST(request) {
       movedTo: result.movedTo || null,
       touched: result.touched || null,
       touchedCount: result.touchedCount ?? null,
-      preview: result.preview,
+      // 老的 preview* 返回 preview；新加的 skip/deadline 返回 plan
+      preview: result.preview || result.plan,
+      task: result.task || null,
+      newEndDate: result.newEndDate || null,
+      totalDays: result.totalDays ?? null,
     });
   } catch (err) {
     const status = Number.isInteger(err?.status) ? err.status : 500;

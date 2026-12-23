@@ -64,6 +64,13 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val taskDate: String?,
         val taskIndex: Int?,
         val taskContent: String?,
+        /** 今天累计（含这次） */
+        val todayMinutes: Int = 0,
+        /** 今天已完成 / 总数（计划维度） */
+        val todayDone: Int = 0,
+        val todayTotal: Int = 0,
+        /** 连续学习天数 */
+        val streak: Int = 0,
     )
 
     /** 每秒推进时钟（只在有会话时跑） */
@@ -90,20 +97,26 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     /** App 启动时恢复上次没结束的会话 */
     fun restoreFocus() {
-        val s = store.currentSession()
+        val s = store.currentSession() ?: return
+        // 超过 3 小时没动（STALE_MS）的残留会话不恢复：
+        // 那是 App 被杀/崩溃后的残留，直接收尾掉，别让用户回来看到"学了 20 小时"。
+        if (store.isStaleSession(s)) {
+            runCatching { store.closeStaleSessions() }
+            return
+        }
         focus = s
-        if (s != null) {
-            clock = System.currentTimeMillis()
-            startTicker()
-            // 恢复关联的任务信息
-            if (s.planId != null && s.taskDate != null && s.taskIndex != null) {
-                val record = store.getPlan(s.planId)
-                if (record != null) {
-                    focusTask = store.tasksOn(record, s.taskDate).firstOrNull { it.index == s.taskIndex }
-                    focusTaskPlanTitle = record.title
-                }
+        clock = System.currentTimeMillis()
+        startTicker()
+        // 恢复关联的任务信息
+        if (s.planId != null && s.taskDate != null && s.taskIndex != null) {
+            val record = store.getPlan(s.planId)
+            if (record != null) {
+                focusTask = store.tasksOn(record, s.taskDate).firstOrNull { it.index == s.taskIndex }
+                focusTaskPlanTitle = record.title
             }
         }
+        // 本地已恢复的会话如果服务端没有（比如上次同步没成功），补一次 start
+        syncSession("start", focusTask)
     }
 
     fun startFocus(task: com.zhy.studycoach.data.Task? = null, planTitle: String = "") {
@@ -179,6 +192,16 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val minutes = com.zhy.studycoach.data.FocusSessionMath.minutes(netMs)
         val tooShort = ended?.netMs == 0L || minutes < 1
 
+        // 学习总结要的数字：今天累计、今天做完几项、连续天数
+        val todayMin = runCatching { todayMinutes() }.getOrDefault(0)
+        val (todayDoneCount, todayTotalCount) = runCatching {
+            val plan = s.planId?.let { store.getPlan(it) } ?: current
+            if (plan != null) store.todayCounts(plan) else 0 to 0
+        }.getOrDefault(0 to 0)
+        val streakDays = runCatching {
+            store.streak(store.getPlan(s.planId ?: current?.id ?: "") ?: current ?: plans.firstOrNull()!!).current
+        }.getOrDefault(0)
+
         focusSummary = FocusSummary(
             netMs = netMs,
             minutes = minutes,
@@ -188,6 +211,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             taskDate = s.taskDate,
             taskIndex = s.taskIndex,
             taskContent = focusTask?.content,
+            todayMinutes = todayMin,
+            todayDone = todayDoneCount,
+            todayTotal = todayTotalCount,
+            streak = streakDays,
         )
         version += 1
     }
