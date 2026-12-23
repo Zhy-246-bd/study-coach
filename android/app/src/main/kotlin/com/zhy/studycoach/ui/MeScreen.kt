@@ -137,8 +137,6 @@ fun MeScreen(
                     onClick = onOpenStats,
                 )
                 HorizontalDivider()
-                MeRow("学习搭子", onClick = onOpenBuddies)
-                HorizontalDivider()
                 MeRow("我的二维码", tail = if (profile?.code.isNullOrBlank()) null else profile.code, onClick = onOpenQr)
                 HorizontalDivider()
                 MeRow("扫一扫加搭子", onClick = onOpenScan)

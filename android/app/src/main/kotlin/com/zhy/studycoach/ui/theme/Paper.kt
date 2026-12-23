@@ -3,78 +3,94 @@ package com.zhy.studycoach.ui.theme
 import androidx.compose.ui.graphics.Color
 
 /**
- * 暖纸色设计令牌。
+ * 设计令牌 —— 低饱和绿 + 暖白纸墨。
  *
- * 全部取自网页版 app/globals.css 的 :root，一一对应，
- * 保证原生端和 Web 端看起来是同一套设计。
+ * 取自 docs/design-system.md，和设计预览 docs/design-preview.html 一一对应。
  *
  * 原则：
- *   - 背景是纸的颜色，不是白的
- *   - 强调色是陶土橙，不是 Material 默认的蓝紫
- *   - 正文用暖黑，辅助文字用暖灰，描边极浅
+ *   - 主色是低饱和绿（不是陶土橙，也不再是 Material 蓝紫）
+ *   - 暖色（琥珀）只在三处出现：开始下一项、卷卷提示点、专注到点
+ *   - 背景是暖白，不是黄纸；卡片用 1px 描边 + 背景差做层次，不靠阴影
  */
 object Paper {
-    // ---------- 浅色（默认） ----------
-    val Bg = Color(0xFFF6F1E8)          // --bg      背景暖纸
-    val Card = Color(0xFFFFFDF8)        // --card    卡片比背景略亮
-    val Ink = Color(0xFF2C231A)         // --ink     正文
-    val Muted = Color(0xFF8D7C68)       // --muted   辅助文字
-    val Line = Color(0xFFE6DCCB)        // --line    描边
-    val Accent = Color(0xFFB8501F)      // --accent  陶土橙
-    val AccentInk = Color(0xFF98401A)   // --accent-ink
-    val Soft = Color(0xFFF0E6D6)        // --soft    比背景深一档的填充
-    val Warn = Color(0xFFC2410C)        // --warn
-    val Ok = Color(0xFF4D7C4A)          // --ok
 
-    // 强调色的浅底：给 chip / 高亮行用
-    val AccentSoft = Color(0x1FB8501F)  // 12% 陶土橙
-    val AccentLine = Color(0x3DB8501F)  // 24% 陶土橙
-    val OkSoft = Color(0x1F4D7C4A)
+    /* ---------- 主色：低饱和绿 ---------- */
+    val Green50 = Color(0xFFF1F6F2)
+    val Green100 = Color(0xFFE2EDE5)
+    val Green300 = Color(0xFF9DBFA8)
+    val Green500 = Color(0xFF5A8F6E)
+    val Green600 = Color(0xFF4A7A5B)
+    val Green700 = Color(0xFF3B6249)
 
-    // 专注页的暖纸渐变（三档，和服务端 Web 版一致的色系）
-    val FocusTop = Color(0xFFF7EFE4)
-    val FocusMid = Color(0xFFEFDFCC)
-    val FocusLow = Color(0xFFE5CDB5)
+    /* ---------- 暖色：少量点缀 ---------- */
+    val Amber50 = Color(0xFFFBF1E6)
+    val Amber500 = Color(0xFFC97B3C)
+    val Amber700 = Color(0xFF8E5323)
+
+    /* ---------- 中性：暖白纸墨 ---------- */
+    val Bg = Color(0xFFF8F7F4)
+    val Surface = Color(0xFFFFFFFF)
+    val Surface2 = Color(0xFFF3F2EE)
+    val Ink = Color(0xFF1F251F)
+    val Ink2 = Color(0xFF5D665D)
+    val Ink3 = Color(0xFF93A093)
+    val Line = Color(0xFFE8E6E0)
+
+    /* ---------- 语义 ---------- */
+    val Danger = Color(0xFFC25A4A)
+    val DangerBg = Color(0xFFFBEDEA)
+
+    /* ---------- 专注页渐变的三个色阶 ---------- */
+    val FocusTop = Color(0xFFFBFAF7)
+    val FocusMid = Color(0xFFF7F8F5)
+    val FocusLow = Color(0xFFEFF3EF)
 }
 
-/**
- * 深色主题。
- *
- * 网页版没有完整的深色，这里按同一套色相压暗：
- * 背景是深咖啡不是纯黑，保持"纸"的质感。
- */
+/** 深色模式：深墨绿底 + 提亮的绿 */
 object PaperDark {
-    val Bg = Color(0xFF1E1A16)
-    val Card = Color(0xFF292420)
-    val SurfaceVariant = Color(0xFF332C26)
-    val Ink = Color(0xFFEFE6DA)
-    val Muted = Color(0xFFA89885)
-    val Line = Color(0xFF3E362E)
-    val Accent = Color(0xFFD9723F)      // 深色下提亮一档，保证对比度
-    val AccentInk = Color(0xFFE88B5C)
-    val Soft = Color(0xFF332C26)
-    val Warn = Color(0xFFE06B4A)
-    val Ok = Color(0xFF7FB07A)
+    val Bg = Color(0xFF161A17)
+    val Surface = Color(0xFF20261F)
+    val Surface2 = Color(0xFF2A312A)
+    val Ink = Color(0xFFE8EDE6)
+    val Ink2 = Color(0xFFA9B3A9)
+    val Ink3 = Color(0xFF6E7A6E)
+    val Line = Color(0xFF313A32)
 
-    val AccentSoft = Color(0x33D9723F)
-    val AccentLine = Color(0x4DD9723F)
+    val Green50 = Color(0xFF1E2A21)
+    val Green100 = Color(0xFF243428)
+    val Green300 = Color(0xFF6F9C82)
+    val Green500 = Color(0xFF7FB494)
+    val Green600 = Color(0xFF8FC4A3)
+    val Green700 = Color(0xFFAED9BC)
+
+    val Amber50 = Color(0xFF2D2418)
+    val Amber500 = Color(0xFFD99254)
+    val Amber700 = Color(0xFFE7B381)
+
+    val Danger = Color(0xFFE27C6A)
+    val DangerBg = Color(0xFF33201C)
 }
 
 /**
- * 圆角与间距。
- *
- * 网页版 --radius 16px / --radius-sm 10px。
- * Compose 里按 dp 用，和 Web 在 390dp 宽度下视觉一致。
+ * 圆角 —— 比上一版收敛（原来 16px，现在 14px）。
+ * 设计稿的 --r-sm 6 / --r-md 10 / --r-lg 14。
  */
-object PaperRadius {
-    val Card = 16
-    val Small = 10
-    val Pill = 999
+object R {
+    val Sm = 6
+    val Md = 10
+    val Lg = 14
+    val Full = 999
 }
 
-object PaperSpacing {
-    val Page = 16          // 页面左右留白
-    val CardPad = 14       // 卡片内边距
-    val Gap = 10           // 卡片之间
-    val GapLoose = 14      // 分组之间
+/**
+ * 间距 —— 8pt 栅格。
+ */
+object S {
+    val S1 = 4
+    val S2 = 8
+    val S3 = 12
+    val S4 = 16
+    val S5 = 20
+    val S6 = 24
+    val S8 = 32
 }

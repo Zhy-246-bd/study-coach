@@ -1,6 +1,9 @@
 package com.zhy.studycoach.ui
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,24 +13,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zhy.studycoach.data.FocusSessionMath
-import com.zhy.studycoach.data.Store
 import com.zhy.studycoach.data.Task
+import com.zhy.studycoach.ui.theme.Paper
+
+/** 专注页可选的背景（都是极淡的暖白渐变，不抢文字） */
+private data class FocusBg(val key: String, val label: String, val top: Long, val mid: Long, val low: Long)
+
+private val FOCUS_BGS = listOf(
+    FocusBg("paper", "纸白", 0xFFFBFAF7, 0xFFF7F8F5, 0xFFEFF3EF),
+    FocusBg("warm", "暖米", 0xFFFBF6EE, 0xFFF4EEE4, 0xFFECE5D8),
+    FocusBg("indigo", "夜空", 0xFF2A2F2B, 0xFF232A25, 0xFF1C221E),
+)
 
 /**
  * 专注自习页。
  *
- * 三种模式：自由 / 任务专注 / 番茄钟。
- * 计时口径：净学习 = (now - started) - pausedMs，由 Store 统一算，
- * 暂停中的时间不计入，首页和统计页读的是同一个数字。
- *
- * 浅色背景上用深色文字 + 半透明深色卡片，保证对比度。
+ * 设计：暖白渐变 + 大号计时数字 + 一行任务信息 + 两个按钮。
+ * 浅色背景上用深色文字（对比度足够，见文档「浅色背景文字对比度」）。
+ * 深色模式跟随系统。
  */
 @Composable
 fun FocusScreen(
@@ -38,100 +47,99 @@ fun FocusScreen(
     val session = vm.focus
     val task = vm.focusTask
 
-    // 每秒推进（vm 里有 ticker，这里只要读 clock 就会重组）
+    var bgKey by remember { mutableStateOf("paper") }
+    val bg = FOCUS_BGS.firstOrNull { it.key == bgKey } ?: FOCUS_BGS[0]
+    val dark = isSystemInDarkTheme()
+
     val now = vm.clock
     val elapsedMs = session?.elapsedMs(now) ?: 0L
     val mm = (elapsedMs / 60000).toInt()
     val ss = ((elapsedMs / 1000) % 60).toInt()
     val hh = mm / 60
 
-    // 番茄钟倒计时
     val pomo = session?.pomodoroMin
     val pomoLeft = if (pomo != null) (pomo * 60 - (elapsedMs / 1000).toInt()).coerceAtLeast(0) else null
+
+    // 浅色背景下用深色字；深色背景用白色
+    val isDarkBg = dark || bg.key == "indigo"
+    val ink = if (isDarkBg) androidx.compose.ui.graphics.Color(0xFFF2F5F1) else MaterialTheme.colorScheme.onBackground
+    val inkSoft = if (isDarkBg) androidx.compose.ui.graphics.Color(0xB3F2F5F1) else MaterialTheme.colorScheme.onSurfaceVariant
+    val accent = MaterialTheme.colorScheme.primary
+    val onAccent = MaterialTheme.colorScheme.onPrimary
+
+    val todayMin = remember(bump, session, now / 60000) { vm.todayMinutes() }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            // 暖纸色到陶土橙的柔和渐变，浅色系
             .background(
                 Brush.verticalGradient(
-                    listOf(
-                        Color(0xFFF7EFE4),
-                        Color(0xFFEFDFCC),
-                        Color(0xFFE5CDB5),
-                    )
+                    listOf(androidx.compose.ui.graphics.Color(bg.top),
+                           androidx.compose.ui.graphics.Color(bg.mid),
+                           androidx.compose.ui.graphics.Color(bg.low))
                 )
             )
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 20.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // ---------- 顶部 ----------
+            // 顶部：时间 + 离开
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                Modifier.fillMaxWidth().padding(top = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = String.format("%02d:%02d", (now / 3600000 % 24).toInt(), (now / 60000 % 60).toInt()),
-                    fontSize = 30.sp,
+                    String.format("%02d:%02d", (now / 3600000 % 24).toInt(), (now / 60000 % 60).toInt()),
+                    fontSize = 28.sp,
                     fontWeight = FontWeight.Light,
-                    color = Color(0xFF3A3028),
+                    color = ink,
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                 )
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onExit) {
-                    Text("离开", color = Color(0xFF6B5B4B))
-                }
+                Text(
+                    "离开",
+                    fontSize = 14.sp,
+                    color = inkSoft,
+                    modifier = Modifier.clickable { onExit() }.padding(8.dp),
+                )
             }
 
-            Spacer(Modifier.weight(0.5f))
+            Spacer(Modifier.weight(0.6f))
 
-            // ---------- 任务信息 ----------
+            // 任务信息
             if (task != null) {
+                Text(vm.focusTaskPlanTitle, fontSize = 12.sp, color = inkSoft)
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    text = vm.focusTaskPlanTitle,
-                    fontSize = 12.sp,
-                    color = Color(0xFF7A6A58),
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = task.content,
+                    task.content,
                     fontSize = 17.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color(0xFF3A3028),
+                    fontWeight = FontWeight.SemiBold,
+                    color = ink,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    lineHeight = 24.sp,
                 )
-                Spacer(Modifier.height(4.dp))
                 if (task.hours > 0) {
-                    Text(
-                        text = "预计 ${(task.hours * 60).toInt()} 分钟",
-                        fontSize = 12.sp,
-                        color = Color(0xFF8A7A68),
-                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text("预计 ${(task.hours * 60).toInt()} 分钟", fontSize = 12.sp, color = inkSoft)
                 }
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(22.dp))
             }
 
             if (session == null) {
-                // ---------- 还没开始 ----------
                 Text(
                     text = if (task != null) "专心做这一项" else "坐下来，先把这一段时间给它",
-                    fontSize = 16.sp,
-                    color = Color(0xFF4A3F35),
+                    fontSize = 15.sp,
+                    color = ink,
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(20.dp))
 
                 if (task == null) {
-                    PomodoroPicker(
-                        current = vm.pomodoroMin,
-                        onPick = { vm.setPomodoro(it) },
-                    )
+                    PomodoroPicker(current = vm.pomodoroMin, onPick = { vm.setPomodoro(it) }, ink = ink, inkSoft = inkSoft)
                     Spacer(Modifier.height(18.dp))
                 }
 
@@ -139,86 +147,75 @@ fun FocusScreen(
                     onClick = { vm.startFocus(task, vm.focusTaskPlanTitle) },
                     modifier = Modifier.height(52.dp).widthIn(min = 160.dp),
                     shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB8501F)),
+                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = onAccent),
                 ) {
-                    Text("开始", fontSize = 17.sp)
+                    Text("开始", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
 
-                Spacer(Modifier.height(14.dp))
-                val todayMin = remember(bump, session) { vm.todayMinutes() }
-                Text(
-                    text = "今天已学 $todayMin 分钟",
-                    fontSize = 12.sp,
-                    color = Color(0xFF8A7A68),
-                )
+                Spacer(Modifier.height(16.dp))
+                Text("今天已学 ${todayMin} 分钟", fontSize = 12.sp, color = inkSoft)
             } else {
-                // ---------- 计时中 ----------
                 Text(
                     text = if (hh > 0) String.format("%d:%02d:%02d", hh, mm % 60, ss)
                     else String.format("%02d:%02d", mm, ss),
-                    fontSize = 68.sp,
+                    fontSize = 72.sp,
                     fontWeight = FontWeight.Light,
-                    color = if (session.isPaused) Color(0xFF9A8A78) else Color(0xFF2E2620),
+                    color = if (session.isPaused) inkSoft else ink,
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                 )
 
                 if (session.isPaused) {
-                    Spacer(Modifier.height(8.dp))
-                    Surface(
-                        shape = CircleShape,
-                        color = Color(0xFFDDCBBA),
-                    ) {
+                    Spacer(Modifier.height(10.dp))
+                    Surface(shape = RoundedCornerShape(50), color = if (isDarkBg) androidx.compose.ui.graphics.Color(0x33FFFFFF) else MaterialTheme.colorScheme.surfaceVariant) {
                         Text(
                             "已暂停 · 这段时间不算学习",
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                             fontSize = 12.sp,
-                            color = Color(0xFF6B5B4B),
+                            color = ink,
                         )
                     }
                 } else if (pomoLeft != null) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     Text(
                         text = if (pomoLeft == 0) "番茄钟到点了 · 这一轮 $pomo 分钟"
                         else "番茄钟还剩 ${pomoLeft / 60}:${String.format("%02d", pomoLeft % 60)}",
                         fontSize = 13.sp,
                         fontWeight = if (pomoLeft == 0) FontWeight.SemiBold else FontWeight.Normal,
-                        color = Color(0xFF7A5A3A),
+                        color = if (pomoLeft == 0) MaterialTheme.colorScheme.tertiary else inkSoft,
                     )
                 }
 
-                // 任务进度条
                 if (task != null && task.hours > 0) {
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
                     val pct = ((elapsedMs / (task.hours * 3600000.0)) * 100).coerceIn(0.0, 100.0)
                     LinearProgressIndicator(
                         progress = { (pct / 100).toFloat() },
-                        modifier = Modifier.width(200.dp).height(4.dp).clip(CircleShape),
-                        color = Color(0xFFB8501F),
-                        trackColor = Color(0x33FFFFFF),
+                        modifier = Modifier.width(200.dp).height(5.dp).clip(CircleShape),
+                        color = accent,
+                        trackColor = if (isDarkBg) androidx.compose.ui.graphics.Color(0x33FFFFFF)
+                        else MaterialTheme.colorScheme.primaryContainer,
                     )
                 }
 
-                Spacer(Modifier.height(14.dp))
-                val todayMin = remember(bump, session, now / 60000) { vm.todayMinutes() }
-                Text("今天已学 $todayMin 分钟", fontSize = 12.sp, color = Color(0xFF8A7A68))
+                Spacer(Modifier.height(16.dp))
+                Text("今天已学 ${todayMin} 分钟", fontSize = 12.sp, color = inkSoft)
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(26.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedButton(
                         onClick = { if (session.isPaused) vm.resumeFocus() else vm.pauseFocus() },
-                        modifier = Modifier.height(48.dp).widthIn(min = 112.dp),
+                        modifier = Modifier.height(46.dp).widthIn(min = 108.dp),
                         shape = CircleShape,
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = Color(0xFF3A3028),
-                        ),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ink),
                     ) {
                         Text(if (session.isPaused) "继续" else "暂停", fontSize = 15.sp)
                     }
                     Button(
                         onClick = { vm.endFocus() },
-                        modifier = Modifier.height(48.dp).widthIn(min = 112.dp),
+                        modifier = Modifier.height(46.dp).widthIn(min = 108.dp),
                         shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB8501F)),
+                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = onAccent),
                     ) {
                         Text("结束", fontSize = 15.sp)
                     }
@@ -227,18 +224,33 @@ fun FocusScreen(
 
             Spacer(Modifier.weight(1f))
 
-            // ---------- 底部提示 ----------
+            // 底部：背景选择 + 提示
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FOCUS_BGS.forEach { b ->
+                    Box(
+                        Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(androidx.compose.ui.graphics.Color(b.mid))
+                            .then(
+                                if (bgKey == b.key) Modifier.border(2.dp, accent, CircleShape) else Modifier
+                            )
+                            .clickable { bgKey = b.key },
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
             Text(
-                text = "切后台、锁屏都不会丢时间；暂停期间不算学习",
+                "切后台、锁屏都不会丢时间；暂停期间不算学习",
                 fontSize = 11.sp,
-                color = Color(0xFF9A8A78),
+                color = inkSoft,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(bottom = 20.dp),
+                modifier = Modifier.padding(bottom = 16.dp),
             )
         }
     }
 
-    // ---------- 结束结算 ----------
+    // 结束结算
     vm.focusSummary?.let { sum ->
         AlertDialog(
             onDismissRequest = { vm.dismissSummary() },
@@ -261,40 +273,33 @@ fun FocusScreen(
                     }
                     if (sum.netMs > 0) {
                         Spacer(Modifier.height(8.dp))
-                        Text("净学习 ${sum.netMs / 1000} 秒", fontSize = 12.sp, color = Color(0xFF8A7A68))
+                        Text("净学习 ${sum.netMs / 1000} 秒", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             },
             confirmButton = {
                 if (sum.taskContent != null && !sum.tooShort) {
-                    Button(onClick = { vm.completeFromSummary(sum.hours) }) {
-                        Text("标记完成")
-                    }
+                    Button(onClick = { vm.completeFromSummary(sum.hours) }) { Text("标记完成") }
                 } else {
-                    Button(onClick = { vm.dismissSummary() }) {
-                        Text("好")
-                    }
+                    Button(onClick = { vm.dismissSummary() }) { Text("好") }
                 }
             },
             dismissButton = {
                 if (sum.taskContent != null && !sum.tooShort) {
-                    TextButton(onClick = { vm.dismissSummary() }) {
-                        Text("先不标记")
-                    }
+                    TextButton(onClick = { vm.dismissSummary() }) { Text("先不标记") }
                 }
             },
         )
     }
 }
 
-/** 番茄钟开关 + 时长选择 */
 @Composable
-private fun PomodoroPicker(current: Int, onPick: (Int) -> Unit) {
+private fun PomodoroPicker(current: Int, onPick: (Int) -> Unit, ink: androidx.compose.ui.graphics.Color, inkSoft: androidx.compose.ui.graphics.Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         FilterChip(
             selected = current > 0,
             onClick = { onPick(if (current > 0) 0 else 25) },
-            label = { Text(if (current > 0) "番茄钟 开" else "番茄钟 关") },
+            label = { Text(if (current > 0) "番茄钟 开" else "番茄钟 关", color = ink) },
         )
         if (current > 0) {
             Spacer(Modifier.height(8.dp))
@@ -303,7 +308,7 @@ private fun PomodoroPicker(current: Int, onPick: (Int) -> Unit) {
                     FilterChip(
                         selected = current == m,
                         onClick = { onPick(m) },
-                        label = { Text("$m 分") },
+                        label = { Text("$m 分", color = ink) },
                     )
                 }
             }

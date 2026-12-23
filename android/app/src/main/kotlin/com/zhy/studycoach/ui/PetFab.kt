@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -21,10 +22,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -34,23 +32,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zhy.studycoach.R
 import com.zhy.studycoach.data.PetAdvice
-import com.zhy.studycoach.ui.theme.Paper
 import kotlin.math.sin
 
 /**
  * 卷卷：站在界面右下角的立体猫头鹰。
  *
- * 形象来源：public/pet-avatar.png（网页版同一只），
- * 已抠成透明底、放大到 480px，保证在手机上锐利。
+ * 形象来源 public/pet-avatar.png（网页版同一只），已抠成透明底、放大到 480px。
  *
- * 视觉规则（按用户要求）：
+ * 视觉规则（按用户确认的设计稿）：
  *   - **不要圆球、不要方块、不要 emoji、不要头像裁切**
  *   - 全身完整站立，直接落在背景上
- *   - 轻动画：缓慢呼吸 + 偶尔眨眼般的微幅摆动
- *   - 有话说时头顶出现一个小气泡点，不铺大卡片
+ *   - 轻动画：缓慢呼吸 + 偶尔微幅摆动
+ *   - 有话说时头顶出现一个小点，不铺大卡片
  *
- * 避让：调用方负责设置 padding，让它避开底部导航、
- * 任务行的打卡框和专注按钮。
+ * 避让：调用方负责给列表底部留空（TodayScreen 已留 150dp），
+ * 这样气泡和猫头鹰都不会压住任务行。
  */
 @Composable
 fun PetOwl(
@@ -59,9 +55,8 @@ fun PetOwl(
     expanded: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 72.dp,
+    size: Dp = 64.dp,
 ) {
-    // 呼吸：非常慢、幅度很小，像真的在站着呼吸
     val t = rememberInfiniteTransition(label = "owl-breath")
     val breath by t.animateFloat(
         initialValue = 0f,
@@ -73,7 +68,6 @@ fun PetOwl(
         label = "breath",
     )
 
-    // 展开气泡时缩一点点，把视觉重心让给气泡内容
     val shrink = if (expanded) 0.94f else 1f
     val stretch = 1f + breath * 0.012f
     val sway = if (expanded) 0f else sin(breath * Math.PI * 2).toFloat() * 1.2f
@@ -102,15 +96,14 @@ fun PetOwl(
                     ),
             )
 
-            // 有话说：头顶一个小点，不抢内容
             if (hasAdvice && !expanded) {
                 Box(
                     Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = (-6).dp, y = 4.dp)
+                        .offset(x = (-4).dp, y = 4.dp)
                         .size(8.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(Paper.Accent),
+                        .background(MaterialTheme.colorScheme.tertiary),
                 )
             }
         }
@@ -120,10 +113,8 @@ fun PetOwl(
 /**
  * 卷卷的小气泡。
  *
- * 默认只显示一行话（像朋友在旁边嘀咕一句），
- * 用户点「展开」才看到完整内容和操作。
- *
- * 这样首屏不会被大块卡片占掉——任务和打卡始终是主角。
+ * 收起态只显示一行（像朋友在旁边嘀咕一句），
+ * 用户点「展开」才看完整内容和操作。
  */
 @Composable
 fun PetBubble(
@@ -138,15 +129,14 @@ fun PetBubble(
 ) {
     Surface(
         modifier = modifier.widthIn(max = 268.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         shadowElevation = 4.dp,
         tonalElevation = 0.dp,
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             if (!expanded) {
-                // 收起态：一行 + 两个小入口
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         line,
@@ -172,7 +162,6 @@ fun PetBubble(
                     )
                 }
             } else {
-                // 展开态：标题 + 正文 + 依据 + 动作
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         advice?.title ?: "卷卷",

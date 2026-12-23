@@ -240,7 +240,7 @@ fun StatsScreen(vm: AppVm) {
                                             .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
                                             .background(
                                                 if (d.taskMinutes > 0) MaterialTheme.colorScheme.primary
-                                                else Color(0xFF4C8C6B)
+                                                else MaterialTheme.colorScheme.primary
                                             ),
                                     )
                                     Spacer(Modifier.height(3.dp))

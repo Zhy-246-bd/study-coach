@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -34,8 +35,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.zhy.studycoach.R
 import com.zhy.studycoach.ui.theme.StudyCoachTheme
 
 /**
@@ -108,15 +111,21 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
         Box(Modifier.fillMaxSize()) {
             Scaffold(
             bottomBar = {
-                // 统计并到「计划」页里了，底部只留三个
-                val labels = listOf("今天", "计划", "我的")
+                // 底部四栏：今天 / 计划 / 搭子 / 我的
+                // （搭子原来藏在「我的」二级页里，现在提到一级入口）
+                val labels = listOf("今天", "计划", "搭子", "我的")
+                // 用自己画的矢量图标（Material icons-core 里没有「搭子」）
                 val icons = listOf<@Composable () -> Unit>(
-                    { Icon(Icons.Filled.Star, contentDescription = null) },
-                    { Icon(Icons.Filled.List, contentDescription = null) },
-                    { Icon(Icons.Filled.Person, contentDescription = null) },
+                    { Icon(painterResource(R.drawable.ic_today), contentDescription = null) },
+                    { Icon(painterResource(R.drawable.ic_plans), contentDescription = null) },
+                    { Icon(painterResource(R.drawable.ic_buddies), contentDescription = null) },
+                    { Icon(painterResource(R.drawable.ic_me), contentDescription = null) },
                 )
 
-                NavigationBar {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp,
+                ) {
                     labels.forEachIndexed { i, label ->
                         NavigationBarItem(
                             selected = tab == i,
@@ -125,7 +134,14 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
                                 mePage = MePage.Root   // 切回底部 tab 时重置二级页
                             },
                             icon = { icons[i]() },
-                            label = { Text(label) },
+                            label = { Text(label, fontSize = 11.sp) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
                         )
                     }
                 }
@@ -157,6 +173,25 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
                             }
                         } else {
                             PlansScreen(vm, onOpenDetail = { detailPlan = it })
+                        }
+                    }
+                    2 -> {
+                        // 搭子：一级入口（原来藏在「我的」二级页里）
+                        when (mePage) {
+                            MePage.Chat -> SubPageScaffold(
+                                chatWith?.name?.ifBlank { "聊天" } ?: "聊天",
+                                onBack = { mePage = MePage.Buddies },
+                            ) {
+                                ChatScreen(vm, chatWith)
+                            }
+                            else -> BuddiesScreen(
+                                vm = vm,
+                                onOpenChat = { buddy ->
+                                    chatWith = buddy
+                                    tab = 2
+                                    mePage = MePage.Chat
+                                },
+                            )
                         }
                     }
                     else -> when (mePage) {
