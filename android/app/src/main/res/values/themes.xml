@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.StudyCoach" parent="android:Theme.Material.Light.NoActionBar" />
+    <!--
+      背景色和 Paper 设计系统的 Bg 一致（#F8F7F4 暖白），
+      Compose 首帧画出来之前系统窗口先用这个色，避免启动白屏/黑屏闪烁。
+      深色（values-night）对应 PaperDark.Bg。
+    -->
+    <style name="Theme.StudyCoach" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/app_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
 </resources>

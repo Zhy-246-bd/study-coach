@@ -34,7 +34,7 @@ fun PlanChangeDialog(
     AlertDialog(
         onDismissRequest = { if (!busy) onCancel() },
         title = {
-            Text("确认调整「${preview.title}」", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text("确认调整「${preview.title}」", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {

@@ -170,7 +170,7 @@ fun BuddiesScreen(
                         Avatar(name = b.name.ifBlank { "?" }, avatar = b.avatar, size = 40.dp)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(b.name.ifBlank { "未命名" }, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text(b.name.ifBlank { "未命名" }, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 "想和你互相监督着学",
                                 fontSize = 12.sp,
@@ -321,7 +321,7 @@ fun BuddiesScreen(
                     ) {
                         Avatar(name = b.name.ifBlank { "?" }, avatar = b.avatar, size = 36.dp)
                         Spacer(Modifier.width(10.dp))
-                        Text(b.name.ifBlank { "对方" }, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Text(b.name.ifBlank { "对方" }, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Text(
                             "还没回复",
                             fontSize = 12.sp,
@@ -446,7 +446,7 @@ private fun BuddyDetailDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Avatar(name = buddy.name.ifBlank { "?" }, avatar = buddy.avatar, size = 28.dp)
                 Spacer(Modifier.width(8.dp))
-                Text(buddy.name.ifBlank { "搭子" }, fontSize = 16.sp)
+                Text(buddy.name.ifBlank { "搭子" }, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             }
         },
         text = {

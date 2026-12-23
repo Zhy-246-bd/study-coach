@@ -1,19 +1,18 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12 及以上的备份规则。
+
+  - 保留本地计划/打卡数据（数据库 + 其他 prefs），换机可以恢复；
+  - 排掉 remote.xml：里面存着登录 cookie，不随云备份走，
+    换设备后需要重新登录（也更安全）。
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <include domain="database" path="." />
+        <exclude domain="sharedpref" path="remote.xml" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <include domain="database" path="." />
+        <exclude domain="sharedpref" path="remote.xml" />
     </device-transfer>
-    -->
 </data-extraction-rules>

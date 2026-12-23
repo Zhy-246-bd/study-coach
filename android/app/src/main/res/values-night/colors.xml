@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 与 ui/theme/Paper.kt 的 PaperDark.Bg 对齐 -->
+    <color name="app_bg">#12160F</color>
+</resources>

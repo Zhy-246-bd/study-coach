@@ -1682,6 +1682,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun login(phone: String, password: String) {
+        // 防重复点击：连点时不要发起两次登录
+        if (loading) return
         loading = true
         error = null
         viewModelScope.launch {

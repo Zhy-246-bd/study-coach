@@ -40,6 +40,11 @@ export async function POST(request) {
     const body = await request.json();
     const message = typeof body?.message === 'string' ? body.message.trim() : '';
     if (!message) return Response.json({ error: '说点什么吧' }, { status: 400 });
+    // 客户端限 200 字，服务端再兜一层：防止网上直接调接口塞超长文本
+    // 拖慢 LLM（也避免 prompt 被撑爆导致响应超时）。
+    if (message.length > 2000) {
+      return Response.json({ error: '消息太长了，控制在 2000 字以内' }, { status: 400 });
+    }
 
     const today = todayISO();
     const start = fmtDate(addDays(parseDate(today), -6));
