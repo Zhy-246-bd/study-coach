@@ -2,6 +2,7 @@ package com.zhy.studycoach.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,6 +13,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
@@ -264,7 +266,8 @@ fun SettingsScreen(vm: AppVm) {
     }
     if (focusDialog) {
         NumberDialog(
-            title = "专注时长（分钟）",
+            title = "专注时长",
+            unit = "分钟",
             current = s.focusMinutes,
             min = 5, max = 180, step = 5,
             onDismiss = { focusDialog = false },
@@ -276,7 +279,8 @@ fun SettingsScreen(vm: AppVm) {
     }
     if (budgetDialog) {
         NumberDialog(
-            title = "每天目标（小时）",
+            title = "每日学习目标",
+            unit = "小时",
             current = s.dailyBudget.toInt().coerceAtLeast(1),
             min = 1, max = 16, step = 1,
             onDismiss = { budgetDialog = false },
@@ -365,22 +369,27 @@ private fun SwitchRow(
     desc: String? = null,
     onChange: (Boolean) -> Unit,
 ) {
+    // 整行可点（不只开关本身）
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(label, fontSize = 15.sp)
             if (desc != null) {
+                // 说明文字加深一号：原来 onSurfaceVariant(灰) + 11sp 太淡太小
                 Text(
                     desc,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 1.dp),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f),
+                    modifier = Modifier.padding(top = 2.dp),
                 )
             }
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -506,6 +515,7 @@ private fun NumberDialog(
     min: Int,
     max: Int,
     step: Int,
+    unit: String = "",
     onDismiss: () -> Unit,
     onConfirm: (Int) -> Unit,
 ) {
@@ -516,8 +526,12 @@ private fun NumberDialog(
         text = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Stepper((min..max), v, step = step) { v = it }
-                Spacer(Modifier.width(12.dp))
-                Text("$v", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(14.dp))
+                Text("$v", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                if (unit.isNotBlank()) {
+                    Spacer(Modifier.width(3.dp))
+                    Text(unit, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         },
         confirmButton = { Button(onClick = { onConfirm(v) }) { Text("保存") } },
@@ -538,13 +552,13 @@ private fun Stepper(range: IntRange, value: Int, step: Int = 1, onChange: (Int) 
         TextButton(
             onClick = { onChange((value - step).coerceIn(range.first, range.last)) },
             contentPadding = PaddingValues(0.dp),
-            modifier = Modifier.size(32.dp),
-        ) { Text("-", fontSize = 16.sp) }
+            modifier = Modifier.size(44.dp),
+        ) { Text("-", fontSize = 20.sp) }
         Text(
             value.toString().padStart(2, '0'),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.width(34.dp),
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.width(42.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
         TextButton(

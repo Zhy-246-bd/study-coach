@@ -315,27 +315,7 @@ export default function MomentsClient({ me, buddies }) {
             </button>
           )}
 
-          {buddies
-            .filter((b) => b.moments && b.moments.length > 0)
-            .map((b) => {
-              const fresh = b.moments.some((m) => isFresh(m.createdAt));
-              const unseen = fresh && !seen[b.userId];
-              return (
-                <button
-                  type="button"
-                  className="mp-item"
-                  key={b.userId}
-                  onClick={() =>
-                    open({ id: b.userId, name: b.name, avatar: b.avatar, moments: b.moments, self: false })
-                  }
-                >
-                  <span className={`mp-ring ${unseen ? 'new' : 'seen'}`}>
-                    <Avatar name={b.name} src={b.avatar} size={48} />
-                  </span>
-                  <span className="mp-name">{b.name}</span>
-                </button>
-              );
-            })}
+          {/* 搭子的动态不在顶部重复展示头像（列表里已有），点下面的「动态」看 */}
         </div>
       </div>
 

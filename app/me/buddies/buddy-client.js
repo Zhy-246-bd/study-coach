@@ -67,6 +67,19 @@ export default function BuddyClient({ initial: init, myCode }) {
     }
   }
 
+  async function inviteCoStudy(userId) {
+    setBusy(userId);
+    setError('');
+    try {
+      await requestJSON(`/api/buddies/${userId}/costudy`, { method: 'POST', body: { action: 'invite' } });
+      setMsg('已邀请一起自习');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy('');
+    }
+  }
+
   async function decide(id, action) {
     setBusy(id);
     setError('');
@@ -94,8 +107,17 @@ export default function BuddyClient({ initial: init, myCode }) {
     }
   }
 
+  const unreadTotal = (data.conversations || []).reduce((s, b) => s + (b.unread || 0), 0);
+  const incomingCount = (data.incoming || []).length;
+
   return (
     <>
+      {(unreadTotal > 0 || incomingCount > 0) && (
+        <div className="buddy-summary">
+          {incomingCount > 0 && <span className="bs-chip">待处理邀请 {incomingCount}</span>}
+          {unreadTotal > 0 && <span className="bs-chip unread">未读消息 {unreadTotal}</span>}
+        </div>
+      )}
       {data.incoming.length > 0 && (
       <div className="card inbox-block">
           <p className="setting-label">有人想加你</p>
@@ -257,6 +279,21 @@ export default function BuddyClient({ initial: init, myCode }) {
                       <span className="chat-badge">{b.unread > 99 ? '99+' : b.unread}</span>
                     )}
                   </Link>
+
+                  {/* 行内两个动作：一起学（邀请共同自习）+ 发消息（进聊天） */}
+                  <div className="buddy-actions">
+                    <button
+                      type="button"
+                      className="buddy-act"
+                      onClick={() => inviteCoStudy(b.userId)}
+                      title="邀请一起自习"
+                    >
+                      一起学
+                    </button>
+                    <Link className="buddy-act" href={`/me/buddies/${b.userId}`}>
+                      发消息
+                    </Link>
+                  </div>
                 </div>
               );
             })}

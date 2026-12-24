@@ -119,7 +119,8 @@ fun TodayScreen(
                     )
                     Text(
                         formatTodayLabel(today),
-                        fontSize = 12.sp,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 2.dp),
                     )

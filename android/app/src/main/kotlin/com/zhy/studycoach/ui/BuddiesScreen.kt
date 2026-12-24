@@ -76,12 +76,11 @@ fun BuddiesScreen(
                     }
                 }
                 TextButton(onClick = { vm.copyBuddyCode() }) { Text("复制码", fontSize = 12.sp) }
-                Button(
+                TextButton(
                     onClick = { adding = !adding },
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     modifier = Modifier.height(36.dp),
-                ) { Text(if (adding) "收起" else "＋ 加搭子", fontSize = 13.sp) }
+                ) { Text(if (adding) "收起" else "＋ 加搭子", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary) }
             }
         }
 
@@ -147,11 +146,30 @@ fun BuddiesScreen(
             }
         }
 
-        /* ---------- 正在学习（优先） ---------- */
-        if (studying.isNotEmpty()) {
-            item { SectionTitle("正在学习 · ${studying.size} 人") }
-            items(studying, key = { "s-${it.id}" }) { b ->
-                StudyingCard(b, onOpenChat = { onOpenChat(b) }, onCoStudy = { vm.inviteCoStudy(b.userId) })
+        /* ---------- 顶部汇总：待处理邀请 + 未读消息 ---------- */
+        if (list.incoming.isNotEmpty() || list.unreadTotal > 0 || studying.isNotEmpty()) {
+            item {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val parts = buildList {
+                        if (list.incoming.isNotEmpty()) add("待处理邀请 ${list.incoming.size}")
+                        if (list.unreadTotal > 0) add("未读消息 ${list.unreadTotal}")
+                        if (studying.isNotEmpty()) add("${studying.size} 人在学")
+                    }
+                    Text(
+                        parts.joinToString(" · "),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
 
@@ -245,7 +263,8 @@ fun BuddiesScreen(
                             name = b.name.ifBlank { "?" },
                             avatar = b.avatar,
                             size = 44.dp,
-                            modifier = if (isStudying) Modifier.padding(2.dp).size(40.dp) else Modifier,
+                            modifier = (if (isStudying) Modifier.padding(2.dp).size(40.dp) else Modifier)
+                                .clickable { detailOf = b },
                         )
                         if (b.unread > 0) {
                             Box(
@@ -300,8 +319,18 @@ fun BuddiesScreen(
                         )
                     }
 
-                    IconButton(onClick = { detailOf = b }, modifier = Modifier.size(36.dp)) {
-                        Text("⋯", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // 行内两个动作：一起学（邀请共同自习）+ 发消息（进聊天）
+                    Column(horizontalAlignment = Alignment.End) {
+                        TextButton(
+                            onClick = { vm.inviteCoStudy(b.userId) },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                            modifier = Modifier.height(32.dp),
+                        ) { Text("一起学", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary) }
+                        TextButton(
+                            onClick = { onOpenChat(b) },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                            modifier = Modifier.height(32.dp),
+                        ) { Text("发消息", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 }
             }
@@ -389,43 +418,7 @@ private fun SectionTitle(text: String) {
     )
 }
 
-/** 正在学习的搭子卡片（带「一起自习」按钮） */
-@Composable
-private fun StudyingCard(b: Buddy, onOpenChat: () -> Unit, onCoStudy: () -> Unit) {
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Box(
-                    Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-                )
-                Avatar(name = b.name.ifBlank { "?" }, avatar = b.avatar, size = 36.dp)
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f).clickable { onOpenChat() }) {
-                Text(
-                    b.name.ifBlank { "未命名" },
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-                Text(
-                    b.preview,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                )
-            }
-            TextButton(onClick = onCoStudy) {
-                Text("一起自习", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-            }
-        }
-    }
-}
+
 
 /** 搭子详情弹窗（受隐私设置约束：statusHidden/hoursHidden） */
 @Composable

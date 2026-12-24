@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -117,6 +121,32 @@ fun PlanCard(
                     )
                     Spacer(Modifier.width(8.dp))
                     StatusChip(s.status)
+                    // 管理菜单：放在标题行右侧（不单独占一栏）
+                    var menuOpen by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(
+                            onClick = { menuOpen = true },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Text("⋯", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            if (!selected && !archived) {
+                                DropdownMenuItem(
+                                    text = { Text("设为当前", fontSize = 14.sp) },
+                                    onClick = { menuOpen = false; vm.select(p.id) },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text(if (archived) "恢复" else "归档", fontSize = 14.sp) },
+                                onClick = { menuOpen = false; vm.setArchived(p.id, !archived) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("删除", fontSize = 14.sp, color = MaterialTheme.colorScheme.error) },
+                                onClick = { menuOpen = false; vm.deletePlan(p.id) },
+                            )
+                        }
+                    }
                 }
 
                 Spacer(Modifier.height(8.dp))
@@ -155,24 +185,6 @@ fun PlanCard(
                 )
             }
 
-            // 管理行
-            HorizontalDivider(thickness = 0.5.dp)
-            Row(Modifier.fillMaxWidth()) {
-                if (!selected && !archived) {
-                    TextButton(onClick = { vm.select(p.id) }, modifier = Modifier.weight(1f)) {
-                        Text("设为当前", fontSize = 12.sp)
-                    }
-                }
-                TextButton(
-                    onClick = { vm.setArchived(p.id, !archived) },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(if (archived) "恢复" else "归档", fontSize = 12.sp)
-                }
-                TextButton(onClick = { vm.deletePlan(p.id) }, modifier = Modifier.weight(1f)) {
-                    Text("删除", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
-                }
-            }
         }
     }
 }

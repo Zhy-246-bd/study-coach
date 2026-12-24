@@ -42,19 +42,21 @@ export default function StudyPrefs({ initial }) {
           <span className="privacy-title">每日学习目标</span>
           <span className="privacy-desc">一天最多学多久（小时），排计划时会参考</span>
         </span>
-        <input
-          type="number"
-          min="0.5"
-          max="16"
-          step="0.5"
-          value={s.daily_budget ?? 3}
-          disabled={busy}
-          style={{ width: 64 }}
-          onChange={(e) => {
-            const v = Number(e.target.value);
-            if (Number.isFinite(v)) save({ daily_budget: v });
-          }}
-        />
+        <span className="num-unit">
+          <input
+            type="number"
+            min="0.5"
+            max="16"
+            step="0.5"
+            value={s.daily_budget ?? 3}
+            disabled={busy}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              if (Number.isFinite(v)) save({ daily_budget: v });
+            }}
+          />
+          <span className="unit">小时</span>
+        </span>
       </label>
 
       <label className="privacy-row">
@@ -78,19 +80,22 @@ export default function StudyPrefs({ initial }) {
           <span className="privacy-title">专注时长</span>
           <span className="privacy-desc">一次专注多少分钟（5–180）</span>
         </span>
-        <input
+        <span className="num-unit">
+          <input
           type="number"
           min="5"
           max="180"
           step="5"
           value={s.focus_minutes ?? 25}
           disabled={busy}
-          style={{ width: 64 }}
+          style={{ width: 80 }}
           onChange={(e) => {
             const v = Number(e.target.value);
             if (Number.isFinite(v)) save({ focus_minutes: v });
           }}
         />
+          <span className="unit">分钟</span>
+        </span>
       </label>
 
       <label className="privacy-row">
@@ -98,19 +103,22 @@ export default function StudyPrefs({ initial }) {
           <span className="privacy-title">休息时长</span>
           <span className="privacy-desc">专注之后休息几分钟（1–60）</span>
         </span>
-        <input
+        <span className="num-unit">
+          <input
           type="number"
           min="1"
           max="60"
           step="1"
           value={s.break_minutes ?? 5}
           disabled={busy}
-          style={{ width: 64 }}
+          style={{ width: 80 }}
           onChange={(e) => {
             const v = Number(e.target.value);
             if (Number.isFinite(v)) save({ break_minutes: v });
           }}
         />
+          <span className="unit">分钟</span>
+        </span>
       </label>
 
       {msg && <div className="setting-note">{msg}</div>}

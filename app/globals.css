@@ -4,6 +4,7 @@
   --card: #ffffff;
   --ink: #1f251f;
   --muted: #93a093;
+  --ink-2: #5d665d;
   --line: #e8e6e0;
   --accent: #5a8f6e;
   --accent-ink: #3b6249;
@@ -631,17 +632,12 @@ input[type='range'] { accent-color: var(--accent); }
 .plan-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 
 .plan-list a {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 16px 18px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  display: block;
   text-decoration: none;
+  color: inherit;
 }
 
-.plan-list a:hover { border-color: var(--accent); }
+.plan-list a:hover { color: inherit; }
 
 .plan-name { font-size: 15px; font-weight: 600; color: var(--ink); }
 .plan-meta { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
@@ -1073,7 +1069,7 @@ a.link-btn:hover { background: #27604f; }
   transition: width 0.4s ease;
 }
 
-.ts-text { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+.ts-text { margin: 10px 0 0; font-size: 12.5px; color: var(--ink-2, var(--muted)); }
 .today-status.ok .ts-text { color: var(--accent); }
 /* ---------- 今日任务行里的计划链接 ---------- */
 
@@ -1116,7 +1112,6 @@ a.link-btn:hover { background: #27604f; }
 .today-date { font-size: 15px; font-weight: 600; }
 .today-count { font-size: 12px; }
 .today-status { margin: 0 0 14px; }
-.ts-text { font-size: 11.5px; margin-top: 6px; }
 
 .today-plan { font-size: 12.5px; margin-top: 16px; }
 .today-plan a { font-size: 11.5px; }
@@ -1948,12 +1943,12 @@ a.buddy-btn { text-decoration: none; display: inline-flex; align-items: center; 
 
 .add-btn {
   border: none;
-  background: rgba(118, 118, 128, 0.12);
+  background: transparent; border: 0.5px solid var(--line); color: var(--muted);
   color: var(--ink);
   border-radius: 999px;
   padding: 5px 12px;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -3697,9 +3692,9 @@ button.primary {
 /* ================= 去 AI 味：字体层次 ================= */
 /* 今天页的日期：手写体。短文本用书法体最出效果，也最不像模板 */
 .today-date {
-  font-family: var(--font-hand);
+  font-family: var(--font-body);
   font-size: 17px;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
 }
 
 /* 页面大标题：衬线。比黑体有重量感，不像"默认 h1" */
@@ -4487,7 +4482,8 @@ button.primary {
   .study-bar {
     left: auto;
     right: 34px;
-    bottom: 30px;
+    /* 右下角留给卷卷（148px 高，bottom 24px）——按钮抬到猫头鹰上面，不互相挡 */
+    bottom: 190px;
     transform: none;
   }
 }
@@ -5510,6 +5506,16 @@ button.primary {
 /* ---------- 计划卡片 ---------- */
 .plan-list { display: flex; flex-direction: column; gap: 10px; padding: 0; margin: 0; list-style: none; }
 
+.plan-group { list-style: none; margin: 0; padding: 0; }
+.plan-group-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+  margin: 4px 0 2px;
+  padding-left: 2px;
+}
+
 .plan-card {
   background: var(--card, #fffdf9);
   border-radius: 16px;
@@ -5593,10 +5599,10 @@ button.primary {
 
 .pc-more {
   flex: none;
-  width: 46px;
+  width: 28px; height: 28px; border-radius: 8px;
   border: none;
   background: transparent;
-  font-size: 19px;
+  font-size: 18px;
   color: var(--ink-soft, #8a8580);
   cursor: pointer;
   line-height: 1;
@@ -5684,3 +5690,97 @@ button.primary {
 .ps-cal { display: flex; gap: 3px; margin-top: 6px; overflow-x: auto; }
 .ps-col { display: flex; flex-direction: column; gap: 3px; }
 .ps-day { width: 14px; height: 14px; border-radius: 3px; display: block; }
+
+
+/* ---------- 搭子页：行内动作 + 顶部汇总 ---------- */
+
+.buddy-actions {
+  display: flex;
+  gap: 8px;
+  padding: 0 14px 12px 56px;
+}
+
+.buddy-act {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 0.5px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 12px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.buddy-act:hover { border-color: var(--accent); color: var(--accent); }
+
+.buddy-summary {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 10px;
+}
+
+.bs-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--accent-ink);
+  font-size: 12px;
+}
+
+.bs-chip.unread { background: rgba(201, 123, 60, 0.14); color: #8e5323; }
+
+
+/* ---------- 设置页：数字输入 + 单位 + 说明文字加深 ---------- */
+
+.num-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.num-unit input {
+  width: 80px;
+  height: 38px;
+  border: 0.5px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 15px;
+  text-align: right;
+  padding: 0 10px;
+}
+
+.num-unit input:focus { outline: none; border-color: var(--accent); }
+
+.num-unit .unit {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* 复选框放大：设置页里的原生 checkbox 从默认 13px 提到 20px */
+.privacy-row input[type="checkbox"],
+.setting-row input[type="checkbox"],
+.settings-card input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+  flex: none;
+}
+
+/* 设置说明文字加深一档（原来 --muted #93a093 太浅） */
+.privacy-desc,
+.setting-desc {
+  color: var(--ink-2, #5d665d);
+  font-size: 12.5px;
+}
+
+/* 整行可点：privacy-row 已有 cursor:pointer；给一点 hover 反馈 */
+.privacy-row:hover .privacy-title { color: var(--accent); }

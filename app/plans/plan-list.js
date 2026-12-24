@@ -194,6 +194,20 @@ export default function PlanList({ plans }) {
                         <span className={`pc-status st-${p.status}`}>
                           {STATUS_LABEL[p.status] || p.status}
                         </span>
+                        {!selecting && (
+                          <button
+                            type="button"
+                            className="pc-more"
+                            aria-label="管理"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setOpenMenu(menuOpen ? null : p.id);
+                            }}
+                          >
+                            ⋯
+                          </button>
+                        )}
                       </div>
 
                       <div className="pc-progress">
@@ -216,19 +230,6 @@ export default function PlanList({ plans }) {
                       </div>
                     </Link>
 
-                    {!selecting && (
-                      <button
-                        type="button"
-                        className="pc-more"
-                        aria-label="管理"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          setOpenMenu(menuOpen ? null : p.id);
-                        }}
-                      >
-                        ⋯
-                      </button>
-                    )}
                   </div>
 
                   {menuOpen && !selecting && (
