@@ -172,7 +172,16 @@ class Store(context: Context) {
 
     /* ---------------- 计划内容 ---------------- */
 
-    fun days(record: PlanRecord): List<DayPlan> {
+        // planJson 很大会（几十~上百 KB），每次重组都重新 JSON.parse 很慢。
+    // 按 id + 内容长度 做 key 缓存，内容变了（同步后）自动重建。
+    private val daysCache = java.util.concurrent.ConcurrentHashMap<String, List<DayPlan>>()
+    private val daysCacheKey = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+fun days(record: PlanRecord): List<DayPlan> {
+        val sig = record.planJson.hashCode()
+        if (daysCacheKey[record.id] == sig) {
+            daysCache[record.id]?.let { return it }
+        }
         val root = runCatching { JSONObject(record.planJson) }.getOrNull() ?: return emptyList()
         val arr = root.optJSONArray("days") ?: return emptyList()
         val out = mutableListOf<DayPlan>()
@@ -199,6 +208,8 @@ class Store(context: Context) {
                 tasks = tasks,
             )
         }
+        daysCacheKey[record.id] = record.planJson.hashCode()
+        daysCache[record.id] = out
         return out
     }
 

@@ -64,16 +64,7 @@ fun TodayScreen(
     // 今日实际投入（统一口径：任务实耗 + 自由自习）
     val actualMinutes = remember(bump, total) { vm.todayMinutes() }
 
-    // 下一项：优先「学」，其次最短
-    val nextTask = allTasks
-        .filter { (g, t) -> g.marks["$today#${t.index}"] != "done" }
-        .sortedWith(
-            compareBy(
-                { (_, t) -> when (t.priority) { "high" -> 0; "normal" -> 1; else -> 2 } },
-                { (_, t) -> t.hours },
-            )
-        )
-        .firstOrNull()
+
 
     val budgetHours = vm.store.getSetting("daily_budget", "3").toDoubleOrNull() ?: 3.0
     val overBudget = targetMinutes > budgetHours * 60 + 1
@@ -209,52 +200,7 @@ fun TodayScreen(
             }
         }
 
-        /* ---------- 下一项（暖色 CTA） ---------- */
-        nextTask?.let { (g, t) ->
-            item {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.tertiaryContainer)
-                        .clickable { onStartFocus(t, g.title) }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier.size(34.dp).clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.tertiary),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("▶", fontSize = 12.sp, color = Color.White)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "开始下一项",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        )
-                        Text(
-                            t.content,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        minutesText((t.hours * 60).toInt()),
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.75f),
-                    )
-                }
-            }
-        }
+        
 
         /* ---------- 任务：按计划分组，紧凑列表 ---------- */
         if (groups.isEmpty()) {

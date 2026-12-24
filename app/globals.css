@@ -5159,21 +5159,6 @@ button.primary {
 }
 
 /* ---------- 首页：开始下一项 ---------- */
-.start-next {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 12px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: linear-gradient(135deg, rgba(184, 80, 31, 0.1), rgba(184, 80, 31, 0.05));
-  border: 0.5px solid rgba(184, 80, 31, 0.28);
-  text-decoration: none;
-  color: inherit;
-  /* 手机上主操作要有足够大的点击区 */
-  min-height: 56px;
-}
-.start-next:active { background: rgba(184, 80, 31, 0.16); }
 .sn-play {
   flex: none;
   width: 30px;
@@ -5676,7 +5661,6 @@ button.primary {
 
 /* 触屏设备：去掉 hover 残留，点击时给明确反馈 */
 @media (hover: none) {
-  .start-next:hover { background: linear-gradient(135deg, rgba(184, 80, 31, 0.1), rgba(184, 80, 31, 0.05)); }
   .filter-chip:hover { background: transparent; }
   .filter-chip.on:hover { background: var(--accent, #5a8f6e); }
 }
@@ -5784,3 +5768,7 @@ button.primary {
 
 /* 整行可点：privacy-row 已有 cursor:pointer；给一点 hover 反馈 */
 .privacy-row:hover .privacy-title { color: var(--accent); }
+
+
+
+

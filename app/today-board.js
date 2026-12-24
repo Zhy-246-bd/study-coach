@@ -197,17 +197,6 @@ export default function TodayBoard({
   const budgetMinutes = Number(stats?.budgetMinutes) || 0;
   const planCount = Number(stats?.planCount) || 0;
 
-  // 还没完成的第一项，作为「开始下一项」的目标
-  const nextTask = (() => {
-    for (const g of groups) {
-      for (const t of g.tasks || []) {
-        if (t.status !== 'done') {
-          return { planId: g.planId, planTitle: g.planTitle, ...t };
-        }
-      }
-    }
-    return null;
-  })();
 
   return (
     <div className="card today">
@@ -279,20 +268,6 @@ export default function TodayBoard({
         </div>
       )}
 
-      {/* 开始下一项：直接进专注页，并带上具体任务 */}
-      {nextTask && (
-        <Link
-          className="start-next"
-          href={`/focus?planId=${encodeURIComponent(nextTask.planId)}&index=${nextTask.index}`}
-        >
-          <span className="sn-play" aria-hidden>▶</span>
-          <span className="sn-body">
-            <span className="sn-label">开始下一项</span>
-            <span className="sn-title">{nextTask.content}</span>
-          </span>
-          <span className="sn-time">{minutesText(Math.round((Number(nextTask.estimatedHours) || 0) * 60))}</span>
-        </Link>
-      )}
 
       {total === 0 ? (
         <p className="muted" style={{ margin: 0 }}>
