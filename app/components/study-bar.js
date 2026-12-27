@@ -153,7 +153,7 @@ export default function StudyBar() {
   if (!ready) return null;
   // 专注页里有自己的控制，不再叠加一条；
   // 新建计划页要填表单，底部浮条会盖住输入框
-  if (path.startsWith('/focus') || path === '/new' || path.startsWith('/edit') || path.startsWith('/me/settings')) return null;
+  if (path.startsWith('/focus') || path === '/new' || path.startsWith('/edit') || path.startsWith('/me/settings') || path === '/plans' || path.startsWith('/plans/') || path === '/me' || path === '/') return null;
 
   const elapsed = session ? Math.max(0, Math.floor((now - new Date(session.startedAt).getTime()) / 1000)) : 0;
   const mm = String(Math.floor(elapsed / 60)).padStart(2, '0');

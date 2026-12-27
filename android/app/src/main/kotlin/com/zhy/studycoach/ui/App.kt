@@ -65,6 +65,8 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
 
         // 底部导航当前选中项：0 今天 / 1 计划 / 2 搭子 / 3 我的
         var tab by remember { mutableStateOf(0) }
+        // 「我的」页的滚动位置：进入设置等二级页再返回时保留
+        val meScroll = androidx.compose.foundation.rememberScrollState()
 
         // 进入主界面后同步一次云端：补推离线期间的打卡、拉网页端新建的计划。
         // 用 loggedIn 做 key：刚登录完成的那一刻也要拉一次，
@@ -213,6 +215,7 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
                             onOpenProfile = { mePage = MePage.Profile },
                             onOpenStats = { mePage = MePage.Stats },
                             onOpenSettings = { mePage = MePage.Settings },
+                            scrollState = meScroll,
                         )
                         MePage.Pet -> SubPageScaffold("卷卷", onBack = { mePage = MePage.Root }) {
                             PetScreen(vm, onOpenChat = { mePage = MePage.PetChat })

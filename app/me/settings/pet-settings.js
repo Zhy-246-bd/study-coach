@@ -7,24 +7,31 @@ import { requestJSON } from '@/lib/fetcher';
  * 卷卷设置（Web 端）：
  *   主动提醒 / 免打扰时段 / 悬浮显示 / AI 记忆 / 查看与清空记忆
  */
+const HOURS = Array.from({ length: 24 }, (_, i) => i);
+
 export default function PetSettings({ initial, memory }) {
   const [s, setS] = useState(initial || {});
   const [mem, setMem] = useState(memory || { enabled: true, memories: [], quiet: { start: 23, end: 7 } });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [saveErr, setSaveErr] = useState('');
+  const [pendingPatch, setPendingPatch] = useState(null);
   const [showMem, setShowMem] = useState(false);
 
   async function save(patch) {
     if (busy) return;
     setBusy(true);
     setMsg('');
+    setSaveErr('');
+    setPendingPatch(null);
     try {
       const r = await requestJSON('/api/settings', { method: 'POST', body: patch });
       setS(r.settings || {});
-      setMsg('已保存');
+      setMsg('已保存 ✓');
       setTimeout(() => setMsg(''), 1800);
     } catch (err) {
-      setMsg(err.message || '保存失败');
+      setSaveErr(err.message || '保存失败');
+      setPendingPatch(patch);
     } finally {
       setBusy(false);
     }
@@ -79,26 +86,24 @@ export default function PetSettings({ initial, memory }) {
           <span className="privacy-title">免打扰时段</span>
           <span className="privacy-desc">这段时间内不主动提醒</span>
         </span>
-        <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          <input
-            type="number"
-            min="0"
-            max="23"
+        <span className="time-pick">
+          <select
             value={s.pet_quiet_start ?? 23}
             disabled={busy}
-            style={{ width: 46 }}
             onChange={(e) => save({ pet_quiet_start: Number(e.target.value) })}
-          />
-          <span>-</span>
-          <input
-            type="number"
-            min="0"
-            max="23"
+            aria-label="免打扰开始时间"
+          >
+            {HOURS.map((h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
+          </select>
+          <span className="time-sep">至</span>
+          <select
             value={s.pet_quiet_end ?? 7}
             disabled={busy}
-            style={{ width: 46 }}
             onChange={(e) => save({ pet_quiet_end: Number(e.target.value) })}
-          />
+            aria-label="免打扰结束时间"
+          >
+            {HOURS.map((h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
+          </select>
         </span>
       </label>
 
@@ -187,6 +192,16 @@ export default function PetSettings({ initial, memory }) {
         <p className="setting-note">AI 记忆已关闭，卷卷不会记住新内容。</p>
       )}
       {msg && <div className="setting-note">{msg}</div>}
+      {saveErr && (
+        <div className="setting-note err">
+          {saveErr}
+          {pendingPatch && (
+            <button type="button" className="retry-btn" onClick={() => save(pendingPatch)} disabled={busy}>
+              重试
+            </button>
+          )}
+        </div>
+      )}
     </>
   );
 }

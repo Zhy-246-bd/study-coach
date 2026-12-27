@@ -53,6 +53,14 @@ fun SettingsScreen(vm: AppVm) {
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        vm.settingsSyncMsg?.takeIf { it.isNotBlank() }?.let { m ->
+            Text(
+                m,
+                fontSize = 12.sp,
+                color = if (m.contains("失败")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+        }
         /* ============ 账户 ============ */
         SectionTitle("账户")
         SettingsCard {

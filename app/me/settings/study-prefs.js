@@ -13,18 +13,23 @@ export default function StudyPrefs({ initial }) {
   const [s, setS] = useState(initial || {});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [saveErr, setSaveErr] = useState('');
+  const [pendingPatch, setPendingPatch] = useState(null);
 
   async function save(patch) {
     if (busy) return;
     setBusy(true);
     setMsg('');
+    setSaveErr('');
+    setPendingPatch(null);
     try {
       const r = await requestJSON('/api/settings', { method: 'POST', body: patch });
       setS(r.settings || {});
-      setMsg('已保存');
+      setMsg('已保存 ✓');
       setTimeout(() => setMsg(''), 1800);
     } catch (err) {
-      setMsg(err.message || '保存失败');
+      setSaveErr(err.message || '保存失败');
+      setPendingPatch(patch);
     } finally {
       setBusy(false);
     }
@@ -122,6 +127,16 @@ export default function StudyPrefs({ initial }) {
       </label>
 
       {msg && <div className="setting-note">{msg}</div>}
+      {saveErr && (
+        <div className="setting-note err">
+          {saveErr}
+          {pendingPatch && (
+            <button type="button" className="retry-btn" onClick={() => save(pendingPatch)} disabled={busy}>
+              重试
+            </button>
+          )}
+        </div>
+      )}
     </>
   );
 }

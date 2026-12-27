@@ -49,6 +49,7 @@ export default function TodayBoard({
 
   /** 正在改时长的任务：{ planId, index, content, hours } */
   const [editing, setEditing] = useState(null);
+  const [detail, setDetail] = useState(null); // 任务详情弹层：{ g, t }
   /** 刚打完卡、等着问"实际用了多久"的任务 */
   const [askingTime, setAskingTime] = useState(null);
 
@@ -193,17 +194,7 @@ export default function TodayBoard({
   // 时长会超出计划（做得比预计久），进度条满了但任务没做完会让人困惑
   const overPlan = target > 0 && actual > target * 1.05;
 
-  // 下一项：还没完成的第一项（用于「开始下一项」快捷入口）
-  const nextTask = (() => {
-    for (const g of groups) {
-      for (const t of g.tasks || []) {
-        if (t.status !== 'done') {
-          return { planId: g.planId, planTitle: g.planTitle, ...t };
-        }
-      }
-    }
-    return null;
-  })();
+
 
   const overBudget = Boolean(stats?.overBudget);
   const budgetMinutes = Number(stats?.budgetMinutes) || 0;
@@ -235,11 +226,7 @@ export default function TodayBoard({
               ? `${doneCount === total ? '全做完了' : `做了 ${doneCount} 项，还剩 ${total - doneCount} 项`}`
               : '还没开始，先挑一项做'}
           </p>
-          {nextTask && (
-            <Link className="ts-start" href={`/focus?planId=${encodeURIComponent(nextTask.planId)}&index=${nextTask.index}`}>
-              ▶ 开始「{nextTask.content.length > 18 ? nextTask.content.slice(0, 18) + '…' : nextTask.content}」
-            </Link>
-          )}
+          
         </div>
       )}
 
@@ -312,30 +299,63 @@ export default function TodayBoard({
                 >
                   <button
                     type="button"
-                    className={`status ${view(t.status)}`}
+                    className={`status-check ${view(t.status)}`}
                     onClick={() => cycle(g, t)}
                     disabled={pending === key}
+                    aria-label={view(t.status) === 'done' ? '取消完成' : '标记完成'}
+                    title={view(t.status) === 'done' ? '取消完成' : '标记完成'}
                   >
-                    {LABEL[view(t.status)]}
+                    {view(t.status) === 'done' ? '✓' : ''}
                   </button>
-                  <span className="content">
+                  <button
+                    type="button"
+                    className="content content-btn"
+                    onClick={() => setDetail({ g, t })}
+                    title="查看详情"
+                  >
                     {kind && <span className={`kind-tag ${t.kind}`}>{kind}</span>}
                     {t.content}
-                  </span>
+                  </button>
                   <button
                     type="button"
                     className="hrs-edit"
                     onClick={() => setEditing({ planId: g.planId, index: t.index, content: t.content, hours: t.estimatedHours })}
-                    title="改预估时长"
+                    title="点击修改时长"
                     disabled={pending === key}
                   >
-                    {t.estimatedHours}h
+                    {t.estimatedHours * 60 >= 60
+                      ? (Number.isInteger(t.estimatedHours) ? `${t.estimatedHours} 小时` : `${Math.round(t.estimatedHours * 60)} 分钟`)
+                      : `${Math.round(t.estimatedHours * 60)} 分钟`}
+                    <span className="hrs-pen" aria-hidden>✎</span>
                   </button>
                 </div>
               );
             })}
           </div>
         ))
+      )}
+
+      {detail && (
+        <div className="sheet-mask" onClick={() => setDetail(null)} role="presentation">
+          <div className="sheet task-detail" onClick={(e) => e.stopPropagation()}>
+            <p className="detail-title">{detail.t.content}</p>
+            <p className="detail-meta">
+              {detail.g.planTitle}{detail.g.phaseName ? ` · ${detail.g.phaseName}` : ''}
+            </p>
+            <div className="detail-rows">
+              <div className="detail-row"><span>日期</span><b>{date}</b></div>
+              <div className="detail-row"><span>类型</span><b>{KIND[detail.t.kind] || '未分类'}</b></div>
+              <div className="detail-row"><span>预估时长</span><b>{minutesText(Math.round((Number(detail.t.estimatedHours) || 0) * 60))}</b></div>
+              <div className="detail-row"><span>状态</span><b>{view(detail.t.status) === 'done' ? '已完成' : '未完成'}</b></div>
+            </div>
+            <div className="detail-actions">
+              <button type="button" className="primary" onClick={() => { setDetail(null); setEditing({ planId: detail.g.planId, index: detail.t.index, content: detail.t.content, hours: detail.t.estimatedHours }); }}>
+                改时长
+              </button>
+              <button type="button" className="ghost" onClick={() => setDetail(null)}>关闭</button>
+            </div>
+          </div>
+        </div>
       )}
 
       {error && <div className="error-inline">{error}</div>}

@@ -61,6 +61,7 @@ fun MeScreen(
     onOpenProfile: () -> Unit = {},
     onOpenStats: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    scrollState: androidx.compose.foundation.ScrollState = rememberScrollState(),
 ) {
     LaunchedEffect(Unit) { vm.loadProfile() }
 
@@ -71,7 +72,7 @@ fun MeScreen(
         ?: vm.nickname.ifBlank { "同学" }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().verticalScroll(scrollState).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         // ---------- 顶部：头像 + 名字 + 学习号 ----------

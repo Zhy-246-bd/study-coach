@@ -64,16 +64,7 @@ fun TodayScreen(
     // 今日实际投入（统一口径：任务实耗 + 自由自习）
     val actualMinutes = remember(bump, total) { vm.todayMinutes() }
 
-    // 下一项：还没完成的第一项（用于紧凑的「开始下一项」入口）
-    val nextTask = allTasks
-        .filter { (g, t) -> g.marks["$today#" + t.index] != "done" }
-        .sortedWith(
-            compareBy(
-                { (_, t) -> when (t.priority) { "high" -> 0; "normal" -> 1; else -> 2 } },
-                { (_, t) -> t.hours },
-            )
-        )
-        .firstOrNull()
+
 
 
 
@@ -199,29 +190,7 @@ fun TodayScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
 
-                    nextTask?.let { (g, nt) ->
-                        if (remaining > 0) {
-                            val short = nt.content.take(18) + if (nt.content.length > 18) "…" else ""
-                            Row(
-                                Modifier
-                                    .padding(top = 10.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(MaterialTheme.colorScheme.primaryContainer)
-                                    .clickable { onStartFocus(nt, g.title) }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text("▶ ", fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                Text(
-                                    "开始「" + short + "」",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
+
 
                     if (overBudget) {
                         Spacer(Modifier.height(10.dp))
@@ -381,9 +350,9 @@ private fun TaskRow(
                 Text(
                     buildString {
                         when {
-                            actualHours != null && actualHours > 0 -> append("已完成 · 实际 ${fmtHours(actualHours)} 小时")
+                            actualHours != null && actualHours > 0 -> append("已完成 · 实际 ${fmtDur(actualHours)}")
                             checked -> append("已完成")
-                            else -> append("约 ${fmtHours(task.hours)} 小时")
+                            else -> append("约 ${fmtDur(task.hours)}")
                         }
                         append(" · ")
                         append(
@@ -465,6 +434,17 @@ private fun EditHoursDialog(
 }
 
 /* ---------------- 小工具 ---------------- */
+
+/** 0.5 → 30 分钟；1 → 1 小时；1.5 → 1 小时 30 分 */
+private fun fmtDur(h: Double): String {
+    val minutes = Math.round(h * 60).toInt()
+    return when {
+        minutes <= 0 -> "0 分钟"
+        minutes < 60 -> "$minutes 分钟"
+        minutes % 60 == 0 -> "${minutes / 60} 小时"
+        else -> "${minutes / 60} 小时 ${minutes % 60} 分"
+    }
+}
 
 private fun fmtHours(h: Double): String =
     if (h == h.toInt().toDouble()) "${h.toInt()}" else String.format("%.1f", h)
