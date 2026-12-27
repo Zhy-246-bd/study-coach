@@ -126,10 +126,15 @@ fun LoginScreen(vm: AppVm) {
         )
 
         if (vm.error != null) {
-            Card(Modifier.padding(top = 12.dp)) {
+            Card(
+                Modifier.padding(top = 12.dp),
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = androidx.compose.ui.graphics.Color(0xFFFBE9E7),
+                ),
+            ) {
                 Text(
                     vm.error!!,
-                    color = MaterialTheme.colorScheme.error,
+                    color = androidx.compose.ui.graphics.Color(0xFFB3261E),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                 )
@@ -150,7 +155,7 @@ fun LoginScreen(vm: AppVm) {
             Text(if (vm.loading) (if (registerMode) "注册中…" else "登录中…") else (if (registerMode) "注册并登录" else "登录"), color = onPrimary)
         }
 
-        if (vm.loading) CircularProgressIndicator(Modifier.padding(top = 12.dp))
+        if (vm.loading) CircularProgressIndicator(Modifier.padding(top = 12.dp), color = androidx.compose.ui.graphics.Color(0xFF5A8F6E))
 
         // 登录/注册 切换
         androidx.compose.material3.TextButton(

@@ -52,7 +52,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         private set
 
     /** 当前曲目 key（canon | kiss | whispers | clair），从设置里恢复 */
-    var musicKind by mutableStateOf(store.getSetting("focus_music_kind", "canon"))
+    var musicKind by mutableStateOf(store.getSetting("focus_music_kind", "canon").let { k -> if (FocusMusicPlayer.TRACKS.any { it.key == k }) k else "canon" })
         private set
 
     /** 是否希望进入专注页时自动开始（默认开） */

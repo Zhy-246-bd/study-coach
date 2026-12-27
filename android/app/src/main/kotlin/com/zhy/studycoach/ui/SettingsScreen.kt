@@ -27,7 +27,7 @@ import com.zhy.studycoach.data.Store
 /**
  * 设置页（7 组）。
  *
- * 分组：账户 / 学习偏好 / 卷卷 / 外观 / 隐私 / 数据管理 / 关于
+ * 分组：账户 / 学习偏好 / 卷卷 / 外观 / 数据管理 / 关于
  * 每项改动都立刻落本地（settings 表）并同步云端 /api/settings。
  */
 @Composable
@@ -149,7 +149,7 @@ fun SettingsScreen(
                         Divider()
                         SettingsRow("免打扰时段", tail = "%02d:00 - %02d:00".format(s.petQuietStart, s.petQuietEnd), onClick = { quietDialog = true })
                         Divider()
-                        SwitchRow("悬浮显示", s.petFloat, "在首页、搭子页等显示；设置页和专注页会自动收起") {
+                        SwitchRow("悬浮显示", s.petFloat, "在首页等页面显示；设置页和专注页会自动收起") {
                             vm.updateSettings { s -> s.copy(petFloat = it) }
                         }
                         Divider()

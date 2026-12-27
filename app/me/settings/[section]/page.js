@@ -14,7 +14,6 @@ const SECTIONS = {
   appearance: { title: '外观', desc: '主题与配色' },
   study: { title: '学习偏好', desc: '学习目标、提醒、专注与休息时长' },
   pet: { title: '卷卷', desc: '主动提醒、免打扰、悬浮显示与 AI 记忆' },
-  privacy: { title: '隐私', desc: '搭子能看到你哪些内容' },
   data: { title: '数据管理', desc: '学习报告与数据导出' },
   about: { title: '关于', desc: '版本与说明' },
 };
