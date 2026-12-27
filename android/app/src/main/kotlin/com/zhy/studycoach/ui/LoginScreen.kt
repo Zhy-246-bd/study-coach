@@ -14,6 +14,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,7 +47,8 @@ fun LoginScreen(vm: AppVm) {
         if (canSubmit) vm.login(phone, password)
     }
 
-    Column(
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+      Column(
         Modifier
             .fillMaxSize()
             // 键盘弹出时把内容顶上去，保证登录按钮不被盖住
@@ -55,7 +57,7 @@ fun LoginScreen(vm: AppVm) {
             .padding(28.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+      ) {
         Text("学习教练", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text(
             "登录一次用来调用 AI 生成计划。计划和打卡都保存在手机本地。",
@@ -112,5 +114,6 @@ fun LoginScreen(vm: AppVm) {
         }
 
         if (vm.loading) CircularProgressIndicator(Modifier.padding(top = 12.dp))
+    }
     }
 }

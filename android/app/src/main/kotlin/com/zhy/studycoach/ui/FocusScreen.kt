@@ -61,9 +61,11 @@ fun FocusScreen(
     val pomoLeft = if (pomo != null) (pomo * 60 - (elapsedMs / 1000).toInt()).coerceAtLeast(0) else null
 
     // 浅色背景下用深色字；深色背景用白色
-    val isDarkBg = dark || bg.key == "indigo"
-    val ink = if (isDarkBg) androidx.compose.ui.graphics.Color(0xFFF2F5F1) else MaterialTheme.colorScheme.onBackground
-    val inkSoft = if (isDarkBg) androidx.compose.ui.graphics.Color(0xB3F2F5F1) else MaterialTheme.colorScheme.onSurfaceVariant
+    // 只看背景本身是不是深色（纸白/暖米 = 浅底，必须用深色字）
+    val isDarkBg = bg.key == "indigo"
+    // 浅底用固定深色字（不跟主题走，否则深色主题 + 纸白背景会白字白底）
+    val ink = if (isDarkBg) androidx.compose.ui.graphics.Color(0xFFF2F5F1) else androidx.compose.ui.graphics.Color(0xFF1F251F)
+    val inkSoft = if (isDarkBg) androidx.compose.ui.graphics.Color(0xB3F2F5F1) else androidx.compose.ui.graphics.Color(0xFF5D665D)
     val accent = MaterialTheme.colorScheme.primary
     val onAccent = MaterialTheme.colorScheme.onPrimary
 
@@ -166,7 +168,7 @@ fun FocusScreen(
 
                 if (session.isPaused) {
                     Spacer(Modifier.height(10.dp))
-                    Surface(shape = RoundedCornerShape(50), color = if (isDarkBg) androidx.compose.ui.graphics.Color(0x33FFFFFF) else MaterialTheme.colorScheme.surfaceVariant) {
+                    Surface(shape = RoundedCornerShape(50), color = if (isDarkBg) androidx.compose.ui.graphics.Color(0x33FFFFFF) else androidx.compose.ui.graphics.Color(0xFFF3F2EE)) {
                         Text(
                             "已暂停 · 这段时间不算学习",
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -193,7 +195,7 @@ fun FocusScreen(
                         modifier = Modifier.width(200.dp).height(5.dp).clip(CircleShape),
                         color = accent,
                         trackColor = if (isDarkBg) androidx.compose.ui.graphics.Color(0x33FFFFFF)
-                        else MaterialTheme.colorScheme.primaryContainer,
+                        else androidx.compose.ui.graphics.Color(0xFFE2EDE5),
                     )
                 }
 
