@@ -33,7 +33,16 @@ export default function PetWidget() {
     sizeRef.current = size;
   }, [size]);
   const [hovered, setHovered] = useState(false);
-  const [sheetOpen, setSheetOpen] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('chat') === '1');
+  const [sheetOpen, setSheetOpen] = useState(false);
+  useEffect(() => {
+    try {
+      if (new URLSearchParams(window.location.search).get('chat') === '1') setSheetOpen(true);
+    } catch {
+      /* 忽略 */
+    }
+  }, []);
+
+
   const [reply, setReply] = useState('');
   const [poke, setPoke] = useState(0);
   const [dragging, setDragging] = useState(false);

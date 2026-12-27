@@ -4,6 +4,7 @@ import TabBar from './components/tab-bar';
 import DesktopNav from './components/desktop-nav';
 import PetWidget from './components/pet-widget';
 import StudyBar from './components/study-bar';
+import ThemeBoot from './components/theme-boot';
 
 export const metadata = {
   title: '学习教练',
@@ -30,15 +31,10 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="zh-CN" suppressHydrationWarning>
-      <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `try{var q=new URLSearchParams(location.search).get('theme');var t=q||localStorage.getItem('theme')||'system';var d=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';}catch(e){}`,
-          }}
-        />
-      </head>
+    <html lang="zh-CN">
+
       <body>
+        <ThemeBoot />
         <DesktopNav />
         {children}
         <TabBar />

@@ -173,7 +173,7 @@ export default function StudyBar() {
       )}
 
       {session ? (
-        <div className="study-bar on">
+        <div className={`study-bar on${path === '/' ? ' home' : ''}`}>
           <button type="button" className="sb-main" onClick={openFocus} title="进入专注页">
             <span className="sb-dot" aria-hidden />
             <span className="sb-time">{mm}:{ss}</span>
@@ -192,7 +192,7 @@ export default function StudyBar() {
           </button>
         </div>
       ) : (
-        <button type="button" className="study-bar idle" onClick={openFocus}>
+        <button type="button" className={`study-bar idle${path === '/' ? ' home' : ''}`} onClick={openFocus}>
           <span className="sb-icon" aria-hidden />
           <span className="sb-label">开始自习</span>
           {todayMinutes > 0 && <span className="sb-today">今天 {todayMinutes} 分钟</span>}

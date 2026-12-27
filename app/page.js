@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
 import { listPlans, listPlansInRange, getCheckinsInRange } from '@/lib/repo';
@@ -128,6 +129,13 @@ export default async function Home({ searchParams }) {
         hasPlans={plans.length > 0}
         stats={stats}
       />
+
+      {/* 手机端：开始自习入口放在日历上方，不悬浮压日历 */}
+      <div className="cal-start-row">
+        <Link className="cal-start-focus" href="/focus">
+          <span aria-hidden>▶</span> 开始自习
+        </Link>
+      </div>
 
       {/* 2. 看别的日子 */}
       <section className="cal-block">

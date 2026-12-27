@@ -5792,3 +5792,35 @@ button.primary {
 
 /* 搭子标题行右侧的两个小按钮（发动态 + 加搭子） */
 .conv-head-acts { display: inline-flex; gap: 6px; align-items: center; }
+
+
+/* ---------- 手机端：开始自习入口放日历上方，不压日期 ---------- */
+
+.cal-start-row { display: none; }
+.cal-start-focus {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 13px;
+  text-decoration: none;
+}
+
+@media (max-width: 899px) {
+  /* 手机端：悬浮的「开始自习」收起，用日历上方那个页面内按钮代替 */
+  .study-bar.home { display: none; }
+
+  .cal-start-row {
+    display: flex;
+    justify-content: center;
+    margin: 14px 0 8px;
+  }
+
+  /* 卷卷缩小一点、靠近 tab 栏，同时给日历底部留出滚动空间，
+     避免它盖住日期 */
+  .pet-widget { width: 64px !important; height: 64px !important; bottom: calc(64px + env(safe-area-inset-bottom)); }
+  .cal { margin-bottom: 120px; }
+}
