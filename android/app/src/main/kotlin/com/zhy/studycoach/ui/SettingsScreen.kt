@@ -136,6 +136,10 @@ fun SettingsScreen(
                             val next = when (s.breakMinutes) { 5 -> 10; 10 -> 15; else -> 5 }
                             vm.updateSettings { it.copy(breakMinutes = next) }
                         })
+                        Divider()
+                        SwitchRow("专注环境音", vm.musicAuto, "进专注页自动放雨声/白噪音，可随时关") {
+                            vm.setAutoMusic(it)
+                        }
                     }
                 }
 

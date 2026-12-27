@@ -45,6 +45,56 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     var focusTask by mutableStateOf<com.zhy.studycoach.data.Task?>(null)
     var focusTaskPlanTitle by mutableStateOf("")
 
+    /* ---------------- 专注页环境音 ---------------- */
+
+    private val focusMusic = FocusMusicPlayer()
+
+    /** 环境音是否在响 */
+    var musicOn by mutableStateOf(false)
+        private set
+
+    /** 当前音色 key（rain | white | forest），从设置里恢复 */
+    var musicKind by mutableStateOf(store.getSetting("focus_music_kind", "rain"))
+        private set
+
+    /** 是否希望进入专注页时自动开始（默认开） */
+    var musicAuto by mutableStateOf(store.getSetting("focus_music_auto", "1") == "1")
+        private set
+
+    fun toggleFocusMusic() {
+        if (focusMusic.isPlaying) {
+            focusMusic.stop()
+            musicOn = false
+        } else {
+            focusMusic.start(FocusMusicPlayer.kindOf(musicKind))
+            musicOn = focusMusic.isPlaying
+        }
+    }
+
+    fun setAutoMusic(on: Boolean) {
+        musicAuto = on
+        store.setSetting("focus_music_auto", if (on) "1" else "0")
+    }
+
+        fun chooseMusicKind(key: String) {
+        musicKind = key
+        store.setSetting("focus_music_kind", key)
+        if (focusMusic.isPlaying) focusMusic.setKind(FocusMusicPlayer.kindOf(key))
+    }
+
+    fun stopFocusMusic() {
+        focusMusic.stop()
+        musicOn = false
+    }
+
+    /** 开始专注时按偏好自动开音乐 */
+    private fun maybeAutoMusic() {
+        if (musicAuto && !focusMusic.isPlaying) {
+            focusMusic.start(FocusMusicPlayer.kindOf(musicKind))
+            musicOn = focusMusic.isPlaying
+        }
+    }
+
     /** 番茄钟设定（分钟），0 表示不开。初始跟着设置里的「专注时长」走 */
     var pomodoroMin by mutableStateOf(
         store.getSetting("set_focus_minutes", "25").toIntOrNull() ?: 25
@@ -107,6 +157,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         focus = s
         clock = System.currentTimeMillis()
         startTicker()
+        maybeAutoMusic()
         // 恢复关联的任务信息
         if (s.planId != null && s.taskDate != null && s.taskIndex != null) {
             val record = store.getPlan(s.planId)
@@ -136,6 +187,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
         // 同步到服务端（搭子页/Web 才能看到"正在学"）
         syncSession("start", task)
+
+        // 环境音：按偏好自动开（用户随时可在专注页关掉）
+        maybeAutoMusic()
     }
 
     fun pauseFocus() {
@@ -184,6 +238,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val s = focus ?: store.currentSession() ?: return
         val ended = store.endSession()
         stopTicker()
+        stopFocusMusic()
         focus = null
         // 同步结束到服务端，搭子页立刻不再显示"正在学"
         syncSession("end")
@@ -1767,4 +1822,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+    override fun onCleared() {
+        stopFocusMusic()
+        super.onCleared()
+    }
+
 }
