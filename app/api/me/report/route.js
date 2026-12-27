@@ -3,6 +3,7 @@ import { all } from '@/lib/db';
 import { getSettings } from '@/lib/user-settings';
 import { listMemories } from '@/lib/pet-memory';
 import { buildProfileStats } from '@/lib/profile-stats';
+import { buildReportSummary } from '@/lib/report-ai';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,7 +32,9 @@ export async function GET() {
       ).catch(() => []),
     ]);
 
-    const html = renderReport({ user, stats, settings, memories, plans });
+    const summary = await buildReportSummary(stats, memories).catch(() => null);
+
+    const html = renderReport({ user, stats, settings, memories, plans, summary });
 
     const today = stats?.today || new Date().toISOString().slice(0, 10);
     return new Response(html, {
@@ -68,7 +71,7 @@ function heatColor(minutes) {
   return '#3b6b4d';
 }
 
-function renderReport({ user, stats, settings, memories, plans }) {
+function renderReport({ user, stats, settings, memories, plans, summary }) {
   const s = stats || {};
   const learning = s.learning || {};
   const tasks = s.tasks || {};
@@ -177,6 +180,11 @@ function renderReport({ user, stats, settings, memories, plans }) {
   .plan-bar { flex: 1; height: 8px; border-radius: 999px; background: #eee7db; overflow: hidden; }
   .plan-bar span { display: block; height: 100%; background: #5a8f6e; border-radius: 999px; }
   .plan-pct { width: 110px; text-align: right; font-size: 12px; color: #5d665d; }
+  .ai-summary { font-size: 14px; line-height: 1.7; color: #1f251f; }
+  .ai-list { margin-top: 10px; font-size: 13px; }
+  .ai-list b { color: #3b6249; }
+  .ai-list ul { margin: 4px 0 0; padding-left: 18px; line-height: 1.7; }
+  .ai-source { margin-top: 10px; font-size: 11px; color: #8a938a; }
   .mem-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
   .mem-kind { font-size: 11px; font-weight: 600; color: #3b6249; background: #e2ede5; border-radius: 999px; padding: 2px 9px; }
   .mem-chip { font-size: 12px; background: #f5f2ea; border-radius: 999px; padding: 3px 10px; }
@@ -205,9 +213,16 @@ function renderReport({ user, stats, settings, memories, plans }) {
     <div class="today-line">今日：完成 ${esc(tasks.todayDone ?? 0)}/${esc(tasks.todayTotal ?? 0)} 项 · 近 7 天完成 ${esc(tasks.weekDone ?? 0)} 项</div>
   </div>
 
+  ${summary ? `<div class="panel">
+    <h2>AI 小结</h2>
+    <div class="ai-summary">${esc(summary.summary)}</div>
+    ${summary.highlights && summary.highlights.length ? `<div class="ai-list"><b>做得好</b><ul>${summary.highlights.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+    ${summary.suggestions && summary.suggestions.length ? `<div class="ai-list"><b>下一步</b><ul>${summary.suggestions.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+    <div class="ai-source">${summary.source === 'ai' ? '由 AI 生成' : 'AI 不可用时的规则小结'}</div>
+  </div>` : ''}
+
   <div class="panel">
-    <h2>学习日历（最近 8 周）</h2>
-    <div class="heat-wrap"><div class="heat-grid">${heatCells}</div></div>
+    <h2>学习日历（最近 8 周）</h2>    <div class="heat-wrap"><div class="heat-grid">${heatCells}</div></div>
     <div class="heat-legend">
       少 <i style="background:#f1efe8"></i><i style="background:#d6e4d2"></i><i style="background:#b3d0ac"></i>
       <i style="background:#83b081"></i><i style="background:#5a8f6e"></i><i style="background:#3b6b4d"></i> 多

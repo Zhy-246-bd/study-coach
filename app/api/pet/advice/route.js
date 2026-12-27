@@ -1,6 +1,7 @@
 import { getCurrentUser } from '@/lib/auth';
 import { buildSensing } from '@/lib/pet-sense';
 import { todayAdvice, insufficientDataHint, pickSuggestion } from '@/lib/pet-advice';
+import { pickSuggestionAI } from '@/lib/pet-advice-ai';
 import { memoryEnabled, lastSaidMap, getQuiet, markSaid, learnFromSensing } from '@/lib/pet-memory';
 import { getKVAll } from '@/lib/user-settings';
 import { lastUndoable } from '@/lib/pet-exec';
@@ -39,11 +40,15 @@ export async function GET(request) {
             getQuiet(user.id),
             lastSaidMap(user.id),
           ]);
-          advice = pickSuggestion(sensing, { quiet, lastSaid });
+          // AI 说「说什么」，规则决定「该不该说」；AI 失败自动降级规则
+          advice = await pickSuggestionAI(sensing, { quiet, lastSaid });
           if (advice) markSaid(user.id, advice.kind).catch(() => {});
         }
       } else {
-        advice = todayAdvice(sensing);
+        // 用户主动打开「今日建议」：不看冷却，优先用 AI 说
+        advice = await pickSuggestionAI(sensing, { ignoreCooldown: true });
+        // 极少数情况 AI 没给建议，仍然退回规则版兜底
+        if (!advice) advice = todayAdvice(sensing);
       }
     } else {
       advice = insufficientDataHint(sensing);
