@@ -66,8 +66,9 @@ fun FocusScreen(
     // 浅底用固定深色字（不跟主题走，否则深色主题 + 纸白背景会白字白底）
     val ink = if (isDarkBg) androidx.compose.ui.graphics.Color(0xFFF2F5F1) else androidx.compose.ui.graphics.Color(0xFF1F251F)
     val inkSoft = if (isDarkBg) androidx.compose.ui.graphics.Color(0xB3F2F5F1) else androidx.compose.ui.graphics.Color(0xFF5D665D)
-    val accent = MaterialTheme.colorScheme.primary
-    val onAccent = MaterialTheme.colorScheme.onPrimary
+    // 浅底用深绿（看得清），深底用提亮的绿
+    val accent = if (isDarkBg) androidx.compose.ui.graphics.Color(0xFF7FB494) else androidx.compose.ui.graphics.Color(0xFF5A8F6E)
+    val onAccent = if (isDarkBg) androidx.compose.ui.graphics.Color(0xFF0F1A12) else androidx.compose.ui.graphics.Color(0xFFFFFFFF)
 
     val todayMin = remember(bump, session, now / 60000) { vm.todayMinutes() }
 
@@ -183,7 +184,7 @@ fun FocusScreen(
                         else "番茄钟还剩 ${pomoLeft / 60}:${String.format("%02d", pomoLeft % 60)}",
                         fontSize = 13.sp,
                         fontWeight = if (pomoLeft == 0) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (pomoLeft == 0) MaterialTheme.colorScheme.tertiary else inkSoft,
+                        color = if (pomoLeft == 0) (if (isDarkBg) androidx.compose.ui.graphics.Color(0xFFD99254) else androidx.compose.ui.graphics.Color(0xFF8E5323)) else inkSoft,
                     )
                 }
 
