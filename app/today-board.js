@@ -152,23 +152,27 @@ export default function TodayBoard({
         });
       }
 
-      // 让卷卷针对这一项说一句
-      try {
-        const res = await postJSON('/api/pet/react', {
-          planId: group.planId,
-          taskIndex: task.index,
-          status: next,
+      // 打卡本身已经成功，立刻解锁按钮——卷卷那句话放到后台去说，不挡用户
+      setPending('');
+
+      // 让卷卷针对这一项说一句（不 await，慢就慢，不影响下一步操作）
+      postJSON('/api/pet/react', {
+        planId: group.planId,
+        taskIndex: task.index,
+        status: next,
+      })
+        .then((res) => {
+          if (res?.line && typeof window !== 'undefined') {
+            window.dispatchEvent(
+              new CustomEvent('pet:react', {
+                detail: { line: res.line, kind: next, taskTitle: task.content },
+              }),
+            );
+          }
+        })
+        .catch(() => {
+          // 卷卷说不出话不影响打卡本身
         });
-        if (res?.line && typeof window !== 'undefined') {
-          window.dispatchEvent(
-            new CustomEvent('pet:react', {
-              detail: { line: res.line, kind: next, taskTitle: task.content },
-            }),
-          );
-        }
-      } catch {
-        // 卷卷说不出话不影响打卡本身
-      }
 
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('pet:refresh', { detail: { status: next } }));

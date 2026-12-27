@@ -29,15 +29,34 @@ export default function StudyBar() {
   const pingRef = useRef(null);
   const path = usePathname() || '/';
 
-  // 初次进入：问一下是不是已经在学了（换页/刷新不该丢状态）
+  // 初次进入：先用上次缓存立刻显示，再后台问服务端（换页/刷新不该丢状态）
   useEffect(() => {
     let alive = true;
+    // 缓存：上次的 session / todayMinutes，先画出来，别让按钮等 16 秒
+    try {
+      const raw = localStorage.getItem('study_session_cache');
+      if (raw) {
+        const c = JSON.parse(raw);
+        if (c && typeof c === 'object') {
+          setSession(c.session || null);
+          setTodayMinutes(Number(c.todayMinutes) || 0);
+          setReady(true);
+        }
+      }
+    } catch { /* 忽略 */ }
+
     fetch('/api/study-session')
       .then((r) => r.json())
       .then((d) => {
         if (!alive) return;
         setSession(d?.session || null);
         setTodayMinutes(d?.todayMinutes || 0);
+        try {
+          localStorage.setItem('study_session_cache', JSON.stringify({
+            session: d?.session || null,
+            todayMinutes: d?.todayMinutes || 0,
+          }));
+        } catch { /* 忽略 */ }
       })
       .catch(() => {})
       .finally(() => alive && setReady(true));

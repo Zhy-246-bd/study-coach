@@ -65,14 +65,30 @@ export default function PetWidget() {
 
   useEffect(() => {
     let alive = true;
-    fetch('/api/pet')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (alive && d?.ok) {
-          setData(d);
+    // 先读缓存（5 分钟内直接用，省掉一条 2 秒的请求；过期再拉）
+    let fresh = false;
+    try {
+      const raw = localStorage.getItem('pet_cache_v1');
+      if (raw) {
+        const c = JSON.parse(raw);
+        if (c && c.data && c.at && Date.now() - c.at < 5 * 60 * 1000) {
+          setData(c.data);
+          fresh = true;
         }
-      })
-      .catch(() => {});
+      }
+    } catch { /* 忽略 */ }
+
+    if (!fresh) {
+      fetch('/api/pet')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (alive && d?.ok) {
+            setData(d);
+            try { localStorage.setItem('pet_cache_v1', JSON.stringify({ at: Date.now(), data: d })); } catch { /* 忽略 */ }
+          }
+        })
+        .catch(() => {});
+    }
 
     try {
       const saved = JSON.parse(localStorage.getItem('pet_pos') || 'null');

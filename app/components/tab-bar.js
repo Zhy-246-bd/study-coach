@@ -74,23 +74,33 @@ export default function TabBar() {
   const [unread, setUnread] = useState(0);
 
   // 搭子未读/待处理邀请总数（底栏「搭子」上显示数字）
+  // 只在搭子页/我的页去拉（别的页面省掉这条慢请求），并缓存到 localStorage
   useEffect(() => {
     let alive = true;
+    // 先用缓存，避免每次换页都空着等
+    try {
+      const cached = Number(localStorage.getItem('tab_unread') || '0');
+      if (Number.isFinite(cached) && cached > 0) setUnread(cached);
+    } catch { /* 忽略 */ }
+
+    const onBuddies = path.startsWith('/me/buddies') || path === '/me';
+    if (!onBuddies) return undefined;
+
     const load = () => {
       fetch('/api/buddies')
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           if (!alive || !d) return;
-          const conv = (d.conversations || []).reduce((s, b) => s + (b.unread || 0), 0);
-          const inv = (d.incoming || []).length;
-          setUnread(conv + inv);
+          const n = Number(d.unreadTotal) || (d.incoming || []).length || 0;
+          setUnread(n);
+          try { localStorage.setItem('tab_unread', String(n)); } catch { /* 忽略 */ }
         })
         .catch(() => {});
     };
     load();
     const t = setInterval(load, 60_000);
     return () => { alive = false; clearInterval(t); };
-  }, []);
+  }, [path]);
 
   if (path === '/login') return null;
   // 专注页要干净：不留导航栏
