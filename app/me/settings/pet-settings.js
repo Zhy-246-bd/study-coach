@@ -27,6 +27,11 @@ export default function PetSettings({ initial, memory }) {
     try {
       const r = await requestJSON('/api/settings', { method: 'POST', body: patch });
       setS(r.settings || {});
+      // 设置变了，卷卷/自习条的本地缓存要作废，否则新设置最多 5 分钟才生效
+      try {
+        localStorage.removeItem('pet_cache_v1');
+        localStorage.removeItem('study_session_cache');
+      } catch { /* 忽略 */ }
       setMsg('已保存 ✓');
       setTimeout(() => setMsg(''), 1800);
     } catch (err) {

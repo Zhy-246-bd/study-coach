@@ -75,6 +75,9 @@ export default function TabBar() {
 
   // 搭子未读/待处理邀请总数（底栏「搭子」上显示数字）
   // 只在搭子页/我的页去拉（别的页面省掉这条慢请求），并缓存到 localStorage
+  // 只在搭子/我的页去拉（别的页面省掉这条慢请求）
+  const onBuddies = path.startsWith('/me/buddies') || path === '/me';
+
   useEffect(() => {
     let alive = true;
     // 先用缓存，避免每次换页都空着等
@@ -83,7 +86,6 @@ export default function TabBar() {
       if (Number.isFinite(cached) && cached > 0) setUnread(cached);
     } catch { /* 忽略 */ }
 
-    const onBuddies = path.startsWith('/me/buddies') || path === '/me';
     if (!onBuddies) return undefined;
 
     const load = () => {
@@ -100,7 +102,7 @@ export default function TabBar() {
     load();
     const t = setInterval(load, 60_000);
     return () => { alive = false; clearInterval(t); };
-  }, [path]);
+  }, [onBuddies]);
 
   if (path === '/login') return null;
   // 专注页要干净：不留导航栏

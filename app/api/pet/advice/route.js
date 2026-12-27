@@ -8,6 +8,7 @@ import { lastUndoable } from '@/lib/pet-exec';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 30;
 
 /**
  * 卷卷看到的"世界" + 一条最该说的建议。

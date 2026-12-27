@@ -7,6 +7,7 @@ import { buildReportSummary } from '@/lib/report-ai';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 30;
 
 /**
  * GET /api/me/report
@@ -222,7 +223,8 @@ function renderReport({ user, stats, settings, memories, plans, summary }) {
   </div>` : ''}
 
   <div class="panel">
-    <h2>学习日历（最近 8 周）</h2>    <div class="heat-wrap"><div class="heat-grid">${heatCells}</div></div>
+    <h2>学习日历（最近 8 周）</h2>
+    <div class="heat-wrap"><div class="heat-grid">${heatCells}</div></div>
     <div class="heat-legend">
       少 <i style="background:#f1efe8"></i><i style="background:#d6e4d2"></i><i style="background:#b3d0ac"></i>
       <i style="background:#83b081"></i><i style="background:#5a8f6e"></i><i style="background:#3b6b4d"></i> 多

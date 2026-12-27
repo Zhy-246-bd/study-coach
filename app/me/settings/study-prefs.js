@@ -25,6 +25,11 @@ export default function StudyPrefs({ initial }) {
     try {
       const r = await requestJSON('/api/settings', { method: 'POST', body: patch });
       setS(r.settings || {});
+      // 设置变了，本地缓存作废（专注时长/每日目标会影响自习条显示）
+      try {
+        localStorage.removeItem('pet_cache_v1');
+        localStorage.removeItem('study_session_cache');
+      } catch { /* 忽略 */ }
       setMsg('已保存 ✓');
       setTimeout(() => setMsg(''), 1800);
     } catch (err) {
