@@ -33,7 +33,7 @@ object Paper {
     val Surface2 = Color(0xFFF3F2EE)
     val Ink = Color(0xFF1F251F)
     val Ink2 = Color(0xFF5D665D)
-    val Ink3 = Color(0xFF93A093)
+    val Ink3 = Color(0xFF5F6E60)
     val Line = Color(0xFFE8E6E0)
 
     /* ---------- 语义 ---------- */

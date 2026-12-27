@@ -110,7 +110,7 @@ fun FocusScreen(
 
             // 任务信息
             if (task != null) {
-                Text(vm.focusTaskPlanTitle, fontSize = 12.sp, color = inkSoft)
+                Text(vm.focusTaskPlanTitle, fontSize = 13.sp, color = inkSoft)
                 Spacer(Modifier.height(6.dp))
                 Text(
                     task.content,
@@ -124,7 +124,7 @@ fun FocusScreen(
                 )
                 if (task.hours > 0) {
                     Spacer(Modifier.height(4.dp))
-                    Text("预计 ${(task.hours * 60).toInt()} 分钟", fontSize = 12.sp, color = inkSoft)
+                    Text("预计 ${(task.hours * 60).toInt()} 分钟", fontSize = 13.sp, color = inkSoft)
                 }
                 Spacer(Modifier.height(22.dp))
             }
@@ -153,7 +153,7 @@ fun FocusScreen(
                 }
 
                 Spacer(Modifier.height(16.dp))
-                Text("今天已学 ${todayMin} 分钟", fontSize = 12.sp, color = inkSoft)
+                Text("今天已学 ${todayMin} 分钟", fontSize = 13.sp, color = inkSoft)
             } else {
                 Text(
                     text = if (hh > 0) String.format("%d:%02d:%02d", hh, mm % 60, ss)
@@ -170,7 +170,7 @@ fun FocusScreen(
                         Text(
                             "已暂停 · 这段时间不算学习",
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             color = ink,
                         )
                     }
@@ -198,7 +198,7 @@ fun FocusScreen(
                 }
 
                 Spacer(Modifier.height(16.dp))
-                Text("今天已学 ${todayMin} 分钟", fontSize = 12.sp, color = inkSoft)
+                Text("今天已学 ${todayMin} 分钟", fontSize = 13.sp, color = inkSoft)
 
                 Spacer(Modifier.height(26.dp))
 
@@ -242,7 +242,7 @@ fun FocusScreen(
             Spacer(Modifier.height(10.dp))
             Text(
                 "切后台、锁屏都不会丢时间；暂停期间不算学习",
-                fontSize = 11.sp,
+                fontSize = 13.sp,
                 color = inkSoft,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(bottom = 16.dp),
@@ -309,7 +309,7 @@ private fun SummaryRow(label: String, value: String) {
     ) {
         Text(
             label,
-            fontSize = 12.sp,
+            fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )

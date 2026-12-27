@@ -107,7 +107,7 @@ fun PlanCard(
                     if (selected) {
                         Text(
                             "● ",
-                            fontSize = 11.sp,
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
@@ -126,7 +126,7 @@ fun PlanCard(
                     Box {
                         IconButton(
                             onClick = { menuOpen = true },
-                            modifier = Modifier.size(32.dp),
+                            modifier = Modifier.size(48.dp),
                         ) {
                             Text("⋯", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -162,7 +162,7 @@ fun PlanCard(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         "${s.rate}%",
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -180,7 +180,7 @@ fun PlanCard(
                             }
                         )
                     },
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

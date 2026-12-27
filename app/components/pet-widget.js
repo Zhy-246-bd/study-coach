@@ -58,7 +58,8 @@ export default function PetWidget() {
   // 新建/编辑计划页要填很多字段，浮在上面的卷卷会挡住输入框，
 // 在窄屏（390px）上尤其明显。这些页面先收起来。
   // 设置页是表单页，浮着的卷卷会盖住右侧开关（免打扰/悬浮显示），就别显示了
-  const hidden = path === '/login' || path === '/new' || path.startsWith('/edit') || path.startsWith('/me/settings');
+  // 设置/专注页也收起（评审：设置和专注页自动收起）
+  const hidden = path === '/login' || path === '/new' || path.startsWith('/edit') || path.startsWith('/me/settings') || path.startsWith('/focus');
   // 设置里关了「悬浮显示」就不显示
   const hiddenByFloat = data && data.pet_float === false;
 

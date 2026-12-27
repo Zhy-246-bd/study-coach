@@ -126,7 +126,7 @@ fun TodayScreen(
                     ) {
                         Text(
                             "已学 $streak 天",
-                            fontSize = 11.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -149,7 +149,7 @@ fun TodayScreen(
                         Column(Modifier.weight(1f)) {
                             Text(
                                 "今天投入",
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
@@ -163,7 +163,7 @@ fun TodayScreen(
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
                                 "计划",
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
@@ -186,7 +186,7 @@ fun TodayScreen(
                         if (total == 0) "今天没有安排"
                         else if (remaining == 0) "全部做完了 · $total 项"
                         else "做完 $done / $total 项 · 剩 $remaining 项",
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
 
@@ -196,7 +196,7 @@ fun TodayScreen(
                         Spacer(Modifier.height(10.dp))
                         Text(
                             "今天排的比每天预算多（设的 ${budgetHours.toInt()} 小时）",
-                            fontSize = 11.sp,
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                         )
                     }
@@ -232,7 +232,7 @@ fun TodayScreen(
                         )
                         Text(
                             "$gDone / ${g.tasks.size}",
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -276,7 +276,7 @@ fun TodayScreen(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     "不计任务，直接开始计时",
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -317,18 +317,24 @@ private fun TaskRow(
         ) {
             Box(
                 Modifier
-                    .size(22.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .border(
-                        1.6.dp,
-                        if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                        RoundedCornerShape(6.dp),
-                    )
-                    .background(if (checked) MaterialTheme.colorScheme.primary else Color.Transparent)
+                    .size(48.dp)
                     .clickable { onToggle(!checked) },
                 contentAlignment = Alignment.Center,
             ) {
+                Box(
+                    Modifier
+                        .size(22.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .border(
+                            1.6.dp,
+                            if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            RoundedCornerShape(6.dp),
+                        )
+                        .background(if (checked) MaterialTheme.colorScheme.primary else Color.Transparent),
+                    contentAlignment = Alignment.Center,
+                ) {
                 if (checked) Text("✓", fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                }
             }
 
             Spacer(Modifier.width(12.dp))
@@ -340,7 +346,7 @@ private fun TaskRow(
             ) {
                 Text(
                     task.content,
-                    fontSize = 14.sp,
+                    fontSize = 16.sp,
                     fontWeight = if (checked) FontWeight.Normal else FontWeight.Medium,
                     color = if (checked) MaterialTheme.colorScheme.onSurfaceVariant
                     else MaterialTheme.colorScheme.onSurface,
@@ -363,7 +369,7 @@ private fun TaskRow(
                             }
                         )
                     },
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     color = if (!checked && task.priority == "high")
                         MaterialTheme.colorScheme.onTertiaryContainer
                     else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -373,11 +379,11 @@ private fun TaskRow(
 
             IconButton(
                 onClick = onStartFocus,
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Text(
                     "▶",
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
@@ -416,9 +422,9 @@ private fun EditHoursDialog(
                     isError = text.isNotEmpty() && !valid,
                     supportingText = {
                         if (text.isNotEmpty() && !valid) {
-                            Text("填 0.1 到 12 之间", fontSize = 11.sp)
+                            Text("填 0.1 到 12 之间", fontSize = 13.sp)
                         } else {
-                            Text("只影响统计，不改任务的预计时长", fontSize = 11.sp)
+                            Text("只影响统计，不改任务的预计时长", fontSize = 13.sp)
                         }
                     },
                 )
@@ -488,7 +494,7 @@ internal fun StreakBadge(days: Int) {
     ) {
         Text(
             "连续 $days 天",
-            fontSize = 12.sp,
+            fontSize = 13.sp,
             fontWeight = if (hot) FontWeight.SemiBold else FontWeight.Normal,
             color = if (hot) MaterialTheme.colorScheme.onPrimaryContainer
             else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -511,17 +517,17 @@ internal fun EffortBlock(
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
-                Text("今天投入", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("今天投入", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(8.dp))
                 Text(minutesText(minutes), fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
-                Text("计划 ${minutesText(targetMinutes)}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("计划 ${minutesText(targetMinutes)}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (!compare.isNullOrBlank() || !weekCompare.isNullOrBlank()) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     listOfNotNull(compare, weekCompare).filter { it.isNotBlank() }.joinToString(" · "),
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -554,7 +560,7 @@ internal fun PetSayCard(line: String, poke: Int, onDismiss: () -> Unit) {
         ) {
             Text(
                 "卷卷",
-                fontSize = 11.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
             )

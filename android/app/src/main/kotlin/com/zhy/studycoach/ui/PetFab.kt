@@ -140,7 +140,7 @@ fun PetBubble(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         line,
-                        fontSize = 12.5.sp,
+                        fontSize = 13.sp,
                         lineHeight = 18.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -150,7 +150,7 @@ fun PetBubble(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         "展开",
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .clickable(
@@ -165,7 +165,7 @@ fun PetBubble(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         advice?.title ?: "卷卷",
-                        fontSize = 12.5.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -186,13 +186,13 @@ fun PetBubble(
                 }
 
                 Spacer(Modifier.height(6.dp))
-                Text(line, fontSize = 12.5.sp, lineHeight = 18.sp)
+                Text(line, fontSize = 13.sp, lineHeight = 18.sp)
 
                 advice?.reason?.takeIf { it.isNotBlank() }?.let {
                     Spacer(Modifier.height(5.dp))
                     Text(
                         it,
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -207,13 +207,13 @@ fun PetBubble(
                                     onClick = { advice?.let { onAction(a.type, it) } },
                                     contentPadding = PaddingValues(horizontal = 11.dp, vertical = 0.dp),
                                     modifier = Modifier.height(32.dp),
-                                ) { Text(a.label, fontSize = 11.5.sp) }
+                                ) { Text(a.label, fontSize = 13.sp) }
                             } else {
                                 Button(
                                     onClick = { advice?.let { onAction(a.type, it) } },
                                     contentPadding = PaddingValues(horizontal = 11.dp, vertical = 0.dp),
                                     modifier = Modifier.height(32.dp),
-                                ) { Text(a.label, fontSize = 11.5.sp) }
+                                ) { Text(a.label, fontSize = 13.sp) }
                             }
                         }
                     }
@@ -222,7 +222,7 @@ fun PetBubble(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "和卷卷说说 →",
-                    fontSize = 11.5.sp,
+                    fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .clickable(

@@ -145,7 +145,7 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
                                 mePage = MePage.Root   // 切回底部 tab 时重置二级页
                             },
                             icon = { icons[i]() },
-                            label = { Text(label, fontSize = 11.sp) },
+                            label = { Text(label, fontSize = 12.sp) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = MaterialTheme.colorScheme.primary,
                                 selectedTextColor = MaterialTheme.colorScheme.primary,
@@ -331,7 +331,7 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
                             ) {
                                 Text(
                                     adviceLine,
-                                    fontSize = 11.5.sp,
+                                    fontSize = 13.sp,
                                     lineHeight = 16.sp,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,

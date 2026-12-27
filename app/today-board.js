@@ -222,9 +222,11 @@ export default function TodayBoard({
             <span style={{ width: `${pct}%` }} />
           </div>
           <p className="ts-text">
-            {doneCount > 0
-              ? `${doneCount === total ? '全做完了' : `做了 ${doneCount} 项，还剩 ${total - doneCount} 项`}`
-              : '还没开始，先挑一项做'}
+            {doneCount === total
+              ? '全做完了'
+              : doneCount > 0
+                ? `还剩 ${total - doneCount} 项 · 做了 ${doneCount} 项`
+                : `还剩 ${total} 项，先挑一项做`}
           </p>
           
         </div>
@@ -251,12 +253,8 @@ export default function TodayBoard({
             </p>
           )}
 
-          {(stats.compare || stats.weekCompare) && (
-            <p className="effort-compare">
-              {stats.compare}
-              {stats.compare && stats.weekCompare ? ' · ' : ''}
-              {stats.weekCompare}
-            </p>
+          {stats.compare && (
+            <p className="effort-compare">{stats.compare}</p>
           )}
         </div>
       )}

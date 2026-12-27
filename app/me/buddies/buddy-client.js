@@ -246,7 +246,7 @@ export default function BuddyClient({ initial: init, myCode }) {
                         {b.studying ? (
                           <span className="studying-tag">
                             <i aria-hidden />
-                            自习中 {b.studying.minutes} 分钟
+                            正在学 · {b.studying.minutes} 分钟
                           </span>
                         ) : b.streak > 0 ? (
                           <span className={`buddy-streak ${b.streak >= 7 ? 'hot' : ''}`}>
@@ -266,7 +266,7 @@ export default function BuddyClient({ initial: init, myCode }) {
                         </>
                       ) : (
                         <p className="buddy-line quiet">
-                          {b.total > 0 ? `今天还没开始 · 共 ${b.total} 项` : '今天没有安排'}
+                          {b.total > 0 ? `今天还没开始 · 共 ${b.total} 项` : '今天没有安排任务'}
                         </p>
                       )}
 

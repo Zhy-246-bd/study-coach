@@ -129,7 +129,7 @@ fun PetChatScreen(vm: AppVm) {
                             "最近任务太多了",
                         ).forEach { sample ->
                             OutlinedButton(onClick = { vm.sendPetMessage(sample) }) {
-                                Text(sample, fontSize = 13.sp)
+                                Text(sample, fontSize = 14.sp)
                             }
                         }
                     }
@@ -209,7 +209,7 @@ fun PetChatScreen(vm: AppVm) {
                 ) {
                     Text(
                         label,
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                     )

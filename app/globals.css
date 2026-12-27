@@ -3,7 +3,7 @@
   --bg: #f8f7f4;
   --card: #ffffff;
   --ink: #1f251f;
-  --muted: #93a093;
+  --muted: #5f6e60;
   --ink-2: #5d665d;
   --line: #e8e6e0;
   --accent: #5a8f6e;
@@ -542,7 +542,7 @@ input[type='range'] { accent-color: var(--accent); }
 
 .today-count { font-family: var(--mono); font-size: 13px; color: var(--muted); }
 
-.today-group { margin-top: 16px; padding-top: 14px; border-top: 1px dashed #f0eee8; }
+.today-group { margin-top: 4px; padding-top: 0; }
 
 .today-group:first-of-type { margin-top: 0; padding-top: 0; border-top: none; }
 
@@ -890,7 +890,7 @@ input[type='range'] { accent-color: var(--accent); }
     gap: 3px;
     padding: 8px 0 9px;
     text-decoration: none;
-    color: var(--muted);
+    color: #4a544b;
   }
 
   .tab.on { color: var(--accent); }
@@ -1139,7 +1139,7 @@ a.link-btn:hover { background: #27604f; }
   letter-spacing: 0.02em;
 }
 
-.section-hint { font-size: 11.5px; color: var(--accent); }
+.section-hint { font-size: 13px; font-weight: 600; color: var(--accent); }
 /* ---------- 计划页头部 ---------- */
 
 .head { display: block; margin-bottom: 14px; }
@@ -3699,9 +3699,14 @@ button.primary {
 
 /* 页面大标题：衬线。比黑体有重量感，不像"默认 h1" */
 .page-title, h1 {
-  font-family: var(--font-serif);
+  font-family: var(--font-body);
   font-weight: 600;
   letter-spacing: 0.01em;
+}
+
+/* 品牌名「学习教练」保留宋体 */
+.brand-title {
+  font-family: var(--font-serif);
 }
 
 /* 关键数字：衬线 + 老式数字。等宽数字会显得像仪表盘 */
@@ -5552,7 +5557,7 @@ button.primary {
 }
 .pc-status.st-active { background: rgba(76, 140, 107, 0.16); color: #2f6b4f; }
 .pc-status.st-done { background: rgba(184, 80, 31, 0.14); color: #8a4b22; }
-.pc-status.st-ended { background: rgba(0, 0, 0, 0.06); color: #8a8580; }
+.pc-status.st-ended { background: rgba(0, 0, 0, 0.06); color: #5f5a55; }
 .pc-status.st-archived { background: rgba(0, 0, 0, 0.05); color: #9a938c; }
 .pc-status.st-upcoming { background: rgba(120, 140, 200, 0.16); color: #4a5a8a; }
 
@@ -5928,3 +5933,111 @@ button.primary {
   padding: 2px 8px;
   cursor: pointer;
 }
+
+
+.stats-week-compare {
+  margin: 2px 0 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+
+/* 选中其他日期时的醒目提示条 */
+.view-day-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 8px 0 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--soft);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.view-day-back {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--accent);
+  text-decoration: none;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 0.5px solid var(--line);
+}
+
+
+/* 计划页：多选可见入口 + 分组折叠 */
+.list-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.list-multi-btn {
+  border: 0.5px solid var(--line);
+  background: transparent;
+  color: var(--ink-2, #5d665d);
+  border-radius: 999px;
+  font-size: 12px;
+  padding: 3px 12px;
+  cursor: pointer;
+}
+.list-multi-btn:hover { border-color: var(--accent); color: var(--accent); }
+.group-toggle {
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.group-caret { font-size: 10px; color: var(--muted); }
+
+
+/* 搭子码旁的复制按钮 */
+.buddy-code-copy {
+  margin-left: 8px;
+  border: 0.5px solid var(--line);
+  background: var(--card);
+  color: var(--ink-2, #5d665d);
+  border-radius: 999px;
+  font-size: 12px;
+  padding: 2px 10px;
+  cursor: pointer;
+  vertical-align: middle;
+}
+.buddy-code-copy:hover { border-color: var(--accent); color: var(--accent); }
+
+
+/* 底栏未读数字 */
+.tab .ico { position: relative; }
+.tab-badge {
+  position: absolute;
+  top: -4px;
+  right: -8px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--warn, #c97b3c);
+  color: #fff;
+  font-size: 10px;
+  line-height: 15px;
+  text-align: center;
+  font-weight: 600;
+}
+
+
+/* 我的页统计：标签在上、数值在下，一眼能懂 */
+.ps-cell .ps-label { font-size: 11.5px; color: var(--muted); }
+.ps-cell b { font-size: 16px; }
+
+/* 扫一扫带文字 */
+.hero-scan { display: inline-flex; align-items: center; gap: 4px; }
+.hero-scan-label { font-size: 11.5px; }

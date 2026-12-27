@@ -4,6 +4,8 @@ import { getCurrentUser } from '@/lib/auth';
 import { listPlansInRange } from '@/lib/repo';
 import { todayISO } from '@/lib/today';
 import { loadStats } from '@/lib/study-time';
+import { getProgress, weekCompareText } from '@/lib/progress';
+import { getDailyBudget } from '@/lib/budget';
 import { parseDate, fmtDate, addDays } from '@/lib/dates';
 import StatsView from './stats-view';
 
@@ -77,6 +79,15 @@ export default async function StatsPage({ searchParams }) {
     }),
   );
 
+  // 「上周这时候」对比（从首页移到学习统计里）
+  let weekCompare = null;
+  try {
+    const progress = await getProgress(user.id, today);
+    weekCompare = weekCompareText(progress);
+  } catch {
+    weekCompare = null;
+  }
+
   return (
     <div className="wrap">
       <header className="page-head">
@@ -93,6 +104,7 @@ export default async function StatsPage({ searchParams }) {
         ranges={RANGES.map((r) => ({ key: r.key, label: r.label }))}
         current={{ planId, range: rangeKey }}
         today={today}
+        weekCompare={weekCompare}
       />
     </div>
   );

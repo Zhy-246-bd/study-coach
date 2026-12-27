@@ -57,6 +57,7 @@ export default async function MePage() {
     <div className="wrap me-wrap">
       <Link className="hero-scan" href="/me/scan" aria-label="扫一扫">
         <ScanIcon />
+        <span className="hero-scan-label">扫一扫</span>
       </Link>
 
       <div className="hero">
@@ -88,10 +89,6 @@ export default async function MePage() {
             {stats.plans} 份计划
             <span className="chev">›</span>
           </span>
-        </Link>
-        <Link className="setting-row" href="/me/buddies">
-          <span>学习搭子</span>
-          <span className="chev">›</span>
         </Link>
         <Link className="setting-row" href="/me/settings">
           <span>设置</span>

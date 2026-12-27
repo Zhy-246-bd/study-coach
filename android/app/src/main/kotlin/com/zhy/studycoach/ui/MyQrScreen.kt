@@ -124,7 +124,7 @@ fun MyQrScreen(
             Spacer(Modifier.height(6.dp))
             Text(
                 "二维码只包含你的学习号，不含手机号和任何账号信息。",
-                fontSize = 11.sp,
+                fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),

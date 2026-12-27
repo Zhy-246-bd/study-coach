@@ -15,7 +15,7 @@ import Link from 'next/link';
  *
  * 图表可点：点某一天看那天的明细。
  */
-export default function StatsView({ stats, plans, planRows, ranges, current, today }) {
+export default function StatsView({ stats, plans, planRows, ranges, current, today, weekCompare }) {
   const router = useRouter();
   const [picked, setPicked] = useState(null);
 
@@ -53,6 +53,10 @@ export default function StatsView({ stats, plans, planRows, ranges, current, tod
           ))}
         </div>
       </div>
+
+      {weekCompare && (
+        <p className="stats-week-compare">{weekCompare}</p>
+      )}
 
       {plans.length > 1 && (
         <div className="filter-bar">

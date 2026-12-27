@@ -263,7 +263,7 @@ private fun ProfileStatsBlock(vm: AppVm) {
                     unit = if (totalHours >= 1) "小时" else "分钟",
                     label = "累计学习",
                 )
-                StatCell(Modifier.weight(1f), value = "$done", unit = "/ $total", label = "任务完成")
+                StatCell(Modifier.weight(1f), value = "$done/$total", unit = "项", label = "完成任务")
                 StatCell(Modifier.weight(1f), value = "$streak", unit = "天", label = "连续学习")
                 StatCell(Modifier.weight(1f), value = "$activeDays", unit = "天", label = "有学习")
             }
@@ -273,7 +273,7 @@ private fun ProfileStatsBlock(vm: AppVm) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "今天",
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.width(34.dp),
                     )
@@ -286,7 +286,7 @@ private fun ProfileStatsBlock(vm: AppVm) {
                     Spacer(Modifier.width(8.dp))
                     Text(
                         "$todayDone / $todayTotal",
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -297,7 +297,7 @@ private fun ProfileStatsBlock(vm: AppVm) {
                 HorizontalDivider(Modifier.padding(vertical = 10.dp))
                 Text(
                     "最近 8 周",
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(6.dp))
@@ -339,28 +339,29 @@ private fun ProfileStatsBlock(vm: AppVm) {
 @Composable
 private fun StatCell(modifier: Modifier, value: String, unit: String, label: String) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        // 标签在上、数值在下：一眼能读懂「累计学习 16.8 小时」
+        Text(
+            label,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 value,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(top = 2.dp),
             )
             if (unit.isNotBlank()) {
                 Text(
                     " ",
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 2.dp),
                 )
             }
         }
-        Text(
-            label,
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 2.dp),
-        )
     }
 }
 

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
 
 function IconToday() {
   return (
@@ -70,6 +71,27 @@ const TABS = [
 
 export default function TabBar() {
   const path = usePathname() || '/';
+  const [unread, setUnread] = useState(0);
+
+  // 搭子未读/待处理邀请总数（底栏「搭子」上显示数字）
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      fetch('/api/buddies')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!alive || !d) return;
+          const conv = (d.conversations || []).reduce((s, b) => s + (b.unread || 0), 0);
+          const inv = (d.incoming || []).length;
+          setUnread(conv + inv);
+        })
+        .catch(() => {});
+    };
+    load();
+    const t = setInterval(load, 60_000);
+    return () => { alive = false; clearInterval(t); };
+  }, []);
+
   if (path === '/login') return null;
   // 专注页要干净：不留导航栏
   if (path.startsWith('/focus')) return null;
@@ -78,9 +100,13 @@ export default function TabBar() {
     <nav className="tabbar">
       {TABS.map((tab) => {
         const Icon = tab.icon;
+        const badge = tab.href === '/me/buddies' ? unread : 0;
         return (
           <Link key={tab.href} href={tab.href} className={`tab ${tab.match(path) ? 'on' : ''}`}>
-            <span className="ico"><Icon /></span>
+            <span className="ico">
+              <Icon />
+              {badge > 0 && <span className="tab-badge">{badge > 99 ? '99+' : badge}</span>}
+            </span>
             <span className="lbl">{tab.label}</span>
           </Link>
         );

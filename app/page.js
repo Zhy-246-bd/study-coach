@@ -115,7 +115,7 @@ export default async function Home({ searchParams }) {
   return (
     <div className="wrap">
       <header className="page-head">
-        <h1 className="page-title">学习教练</h1>
+        <h1 className="page-title brand-title">学习教练</h1>
       </header>
 
       {/* 1. 今天做什么 */}
@@ -136,6 +136,13 @@ export default async function Home({ searchParams }) {
           <span aria-hidden>▶</span> 开始自习
         </Link>
       </div>
+
+      {!isToday && (
+        <div className="view-day-bar">
+          <span>正在看 {formatDayLabel(selected)}</span>
+          <Link className="view-day-back" href="/">回到今天</Link>
+        </div>
+      )}
 
       {/* 2. 看别的日子 */}
       <section className="cal-block">

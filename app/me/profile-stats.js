@@ -37,20 +37,20 @@ export default async function ProfileStats({ userId }) {
     <div className="card profile-stats-card" style={{ marginTop: 12 }}>
       <div className="ps-grid">
         <div className="ps-cell">
-          <b>{hours >= 1 ? hours.toFixed(1) : minutes}</b>
-          <span>{hours >= 1 ? '小时' : '分钟'}累计学习</span>
+          <span className="ps-label">累计学习</span>
+          <b>{hours >= 1 ? hours.toFixed(1) : minutes} {hours >= 1 ? '小时' : '分钟'}</b>
         </div>
         <div className="ps-cell">
-          <b>{done}</b>
-          <span>/ {total} 任务完成</span>
+          <span className="ps-label">完成任务</span>
+          <b>{done}/{total} 项</b>
         </div>
         <div className="ps-cell">
-          <b>{streak}</b>
-          <span>天连续学习</span>
+          <span className="ps-label">连续学习</span>
+          <b>{streak} 天</b>
         </div>
         <div className="ps-cell">
-          <b>{activeDays}</b>
-          <span>天有学习</span>
+          <span className="ps-label">有学习</span>
+          <b>{activeDays} 天</b>
         </div>
       </div>
 

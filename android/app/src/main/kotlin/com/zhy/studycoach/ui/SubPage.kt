@@ -86,7 +86,7 @@ fun ErrorBar(message: String, onRetry: (() -> Unit)? = null) {
                 modifier = Modifier.weight(1f),
             )
             if (onRetry != null) {
-                TextButton(onClick = onRetry) { Text("重试", fontSize = 12.sp) }
+                TextButton(onClick = onRetry) { Text("重试", fontSize = 14.sp) }
             }
         }
     }

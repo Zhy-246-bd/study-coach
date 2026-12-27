@@ -110,7 +110,7 @@ export default function PetSettings({ initial, memory }) {
       <label className="privacy-row">
         <span>
           <span className="privacy-title">悬浮显示</span>
-          <span className="privacy-desc">在页面角落显示猫头鹰</span>
+          <span className="privacy-desc">在首页、搭子页等显示；设置页和专注页会自动收起</span>
         </span>
         <input
           type="checkbox"

@@ -69,13 +69,13 @@ fun BuddiesScreen(
                     if (list.code.isNotBlank()) {
                         Text(
                             "我的搭子码 ${list.code}",
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 2.dp),
                         )
                     }
                 }
-                TextButton(onClick = { vm.copyBuddyCode() }) { Text("复制码", fontSize = 12.sp) }
+                TextButton(onClick = { vm.copyBuddyCode() }) { Text("复制码", fontSize = 14.sp) }
                 TextButton(
                     onClick = { adding = !adding },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
@@ -94,7 +94,7 @@ fun BuddiesScreen(
                     Column(Modifier.padding(14.dp)) {
                         Text(
                             "输入对方的 6 位搭子码，或手机号",
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(8.dp))
@@ -122,7 +122,7 @@ fun BuddiesScreen(
                         vm.buddiesError?.let {
                             Text(
                                 it,
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.padding(top = 4.dp),
                             )
@@ -165,7 +165,7 @@ fun BuddiesScreen(
                     }
                     Text(
                         parts.joinToString(" · "),
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.weight(1f),
                     )
@@ -191,13 +191,13 @@ fun BuddiesScreen(
                             Text(b.name.ifBlank { "未命名" }, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 "想和你互相监督着学",
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         val busy = vm.busyBuddyId == b.id
                         TextButton(enabled = !busy, onClick = { vm.decideBuddy(b.id, "reject") }) {
-                            Text("拒绝", fontSize = 13.sp)
+                            Text("拒绝", fontSize = 14.sp)
                         }
                         Button(
                             enabled = !busy,
@@ -227,7 +227,7 @@ fun BuddiesScreen(
                         Spacer(Modifier.height(6.dp))
                         Text(
                             "把上面的搭子码发给朋友，或者输入对方的码加一个",
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         )
@@ -310,7 +310,7 @@ fun BuddiesScreen(
                         }
                         Text(
                             b.preview,
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             color = if (isStudying) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -325,12 +325,12 @@ fun BuddiesScreen(
                             onClick = { vm.inviteCoStudy(b.userId) },
                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                             modifier = Modifier.height(32.dp),
-                        ) { Text("一起学", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary) }
+                        ) { Text("一起学", fontSize = 14.sp, color = MaterialTheme.colorScheme.primary) }
                         TextButton(
                             onClick = { onOpenChat(b) },
                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                             modifier = Modifier.height(32.dp),
-                        ) { Text("发消息", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        ) { Text("发消息", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 }
             }
@@ -353,13 +353,13 @@ fun BuddiesScreen(
                         Text(b.name.ifBlank { "对方" }, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Text(
                             "还没回复",
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         TextButton(
                             enabled = vm.busyBuddyId != b.id,
                             onClick = { vm.cancelInvite(b.id) },
-                        ) { Text("撤回", fontSize = 12.sp) }
+                        ) { Text("撤回", fontSize = 14.sp) }
                     }
                 }
             }
@@ -369,7 +369,7 @@ fun BuddiesScreen(
         item {
             Text(
                 "搭子只能看到你允许看的内容（在设置 → 隐私里控制）。",
-                fontSize = 11.sp,
+                fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp, start = 2.dp),
             )
@@ -411,7 +411,7 @@ fun BuddiesScreen(
 private fun SectionTitle(text: String) {
     Text(
         text,
-        fontSize = 12.sp,
+        fontSize = 13.sp,
         fontWeight = FontWeight.Medium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 2.dp, top = 8.dp),
@@ -472,14 +472,14 @@ private fun BuddyDetailDialog(
                             DetailStat(Modifier.weight(1f), "${detail.optInt("streak")}", "连续天数")
                         }
                     } else {
-                        Text("学习数据已隐藏", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("学习数据已隐藏", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
 
                     if (!detail.optString("code").isBlank()) {
                         Spacer(Modifier.height(8.dp))
                         Text(
                             "搭子码 " + detail.optString("code"),
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -487,7 +487,7 @@ private fun BuddyDetailDialog(
                         Spacer(Modifier.height(6.dp))
                         Text(
                             "最近完成：" + detail.optString("lastTask"),
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -512,6 +512,6 @@ private fun BuddyDetailDialog(
 private fun DetailStat(modifier: Modifier, value: String, label: String) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

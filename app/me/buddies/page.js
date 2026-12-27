@@ -6,6 +6,7 @@ import { conversationMeta } from '@/lib/buddy-inbox';
 import { ensureUserCode, getUserProfile } from '@/lib/repo';
 import { myMoments, momentsOf } from '@/lib/moments';
 import Avatar from '@/app/components/avatar';
+import BuddyCodeCopy from './buddy-code-copy';
 import MomentsClient from '../moments/moments-client';
 import BuddyClient from './buddy-client';
 import StudyingNow from './studying-now';
@@ -69,8 +70,8 @@ export default async function BuddiesPage() {
         <div className="buddy-hero-main">
           <p className="buddy-hero-title">
             我的号码 <span className="buddy-hero-code">{code}</span>
+            <BuddyCodeCopy code={code} />
           </p>
-
         </div>
       </div>
 

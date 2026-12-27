@@ -197,14 +197,14 @@ private fun DayRow(
                 ) {
                     Text(
                         day.date.takeLast(5),
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
                         color = if (isToday) MaterialTheme.colorScheme.onPrimary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
                         day.weekday,
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         color = if (isToday) MaterialTheme.colorScheme.onPrimary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -223,7 +223,7 @@ private fun DayRow(
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 "· 进行中",
-                                fontSize = 11.sp,
+                                fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.primary,
                             )
                         }
@@ -244,7 +244,7 @@ private fun DayRow(
 
                 Text(
                     if (expanded) "收起" else "展开",
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.primary,
                 )
             }

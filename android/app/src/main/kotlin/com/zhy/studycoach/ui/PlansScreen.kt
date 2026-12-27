@@ -106,7 +106,7 @@ fun PlansScreen(vm: AppVm, onOpenDetail: (PlanRecord) -> Unit = {}) {
                     ) {
                         Text(
                             "$label · ${list.size}",
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }

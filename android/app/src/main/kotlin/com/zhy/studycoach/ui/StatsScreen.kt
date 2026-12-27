@@ -139,7 +139,7 @@ fun StatsScreen(vm: AppVm) {
                     FilterChip(
                         selected = rangeKey == r.key,
                         onClick = { rangeKey = r.key },
-                        label = { Text(r.label, fontSize = 12.sp) },
+                        label = { Text(r.label, fontSize = 13.sp) },
                     )
                 }
             }
@@ -155,7 +155,7 @@ fun StatsScreen(vm: AppVm) {
                     FilterChip(
                         selected = planFilter == null,
                         onClick = { planFilter = null },
-                        label = { Text("全部计划", fontSize = 12.sp) },
+                        label = { Text("全部计划", fontSize = 13.sp) },
                     )
                     vm.plans.take(10).forEach { p ->
                         FilterChip(
@@ -164,7 +164,7 @@ fun StatsScreen(vm: AppVm) {
                             label = {
                                 Text(
                                     p.title,
-                                    fontSize = 12.sp,
+                                    fontSize = 13.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -188,7 +188,7 @@ fun StatsScreen(vm: AppVm) {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "总投入 = 任务实耗 + 自由自习。只有标记完成的任务才算时长。",
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -204,7 +204,7 @@ fun StatsScreen(vm: AppVm) {
                         Spacer(Modifier.weight(1f))
                         Text(
                             "$activeDays 天有学习",
-                            fontSize = 11.sp,
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -213,7 +213,7 @@ fun StatsScreen(vm: AppVm) {
                     if (days.all { it.total <= 0 }) {
                         Text(
                             "这段时间还没有学习记录。",
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
@@ -273,7 +273,7 @@ fun StatsScreen(vm: AppVm) {
                             )
                             Text(
                                 "${fmt1(p.actualHours)}h / 计划 ${fmt1(p.plannedHours)}h",
-                                fontSize = 11.sp,
+                                fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -288,7 +288,7 @@ fun StatsScreen(vm: AppVm) {
                         Spacer(Modifier.height(6.dp))
                         Text(
                             "${p.doneTasks}/${p.totalTasks} 项已完成",
-                            fontSize = 11.sp,
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }

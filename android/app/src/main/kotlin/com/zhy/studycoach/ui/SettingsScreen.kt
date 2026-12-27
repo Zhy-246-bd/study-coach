@@ -56,7 +56,7 @@ fun SettingsScreen(vm: AppVm) {
         vm.settingsSyncMsg?.takeIf { it.isNotBlank() }?.let { m ->
             Text(
                 m,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 color = if (m.contains("失败")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(bottom = 4.dp),
             )
@@ -76,7 +76,7 @@ fun SettingsScreen(vm: AppVm) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         "昵称",
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     OutlinedTextField(
@@ -91,7 +91,7 @@ fun SettingsScreen(vm: AppVm) {
                 TextButton(
                     onClick = { vm.setName(nickname.trim()) },
                     enabled = nickname.trim().isNotEmpty() && nickname.trim() != vm.nickname,
-                ) { Text("保存", fontSize = 13.sp) }
+                ) { Text("保存", fontSize = 14.sp) }
             }
             Divider()
             SettingsRow("账户信息", tail = vm.profile?.let { it.phone.ifBlank { it.code } } ?: "查看") {}
@@ -146,7 +146,7 @@ fun SettingsScreen(vm: AppVm) {
                 onClick = { quietDialog = true },
             )
             Divider()
-            SwitchRow("悬浮显示", s.petFloat, "在右下角显示猫头鹰") {
+            SwitchRow("悬浮显示", s.petFloat, "在首页、搭子页等显示；设置页和专注页会自动收起") {
                 vm.updateSettings { s -> s.copy(petFloat = it) }
             }
             Divider()
@@ -217,7 +217,7 @@ fun SettingsScreen(vm: AppVm) {
         vm.exportResult?.let { r ->
             Text(
                 r,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
@@ -236,7 +236,7 @@ fun SettingsScreen(vm: AppVm) {
         Spacer(Modifier.height(8.dp))
         Text(
             "学习教练 · 数据存在手机本地，同步到云端后可跨设备使用",
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
         )
@@ -306,7 +306,7 @@ fun SettingsScreen(vm: AppVm) {
 private fun SectionTitle(text: String) {
     Text(
         text,
-        fontSize = 12.sp,
+        fontSize = 13.sp,
         fontWeight = FontWeight.Medium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp),
@@ -391,7 +391,7 @@ private fun SwitchRow(
                 // 说明文字加深一号：原来 onSurfaceVariant(灰) + 11sp 太淡太小
                 Text(
                     desc,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f),
                     modifier = Modifier.padding(top = 2.dp),
                 )
@@ -421,7 +421,7 @@ private fun SegmentedTheme(current: String, onPick: (String) -> Unit) {
             ) {
                 Text(
                     label,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                 )
             }
@@ -456,7 +456,7 @@ private fun TimeDialog(
                 if (!valid) {
                     Text(
                         "格式是 08:30",
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 4.dp),
                     )
@@ -490,7 +490,7 @@ private fun QuietDialog(
             Column {
                 Text(
                     "这段时间内卷卷不会主动提醒你",
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
@@ -504,7 +504,7 @@ private fun QuietDialog(
                 Text(
                     if (s == e) "开始和结束一样 → 不生效"
                     else "跨零点的时段也支持（比如 23:00 → 07:00）",
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -641,7 +641,7 @@ private fun MemoryDialog(vm: AppVm, onDismiss: () -> Unit) {
                                     onClick = { vm.forgetMemory(m.id) },
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                                 ) {
-                                    Text("删除", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                                    Text("删除", fontSize = 14.sp, color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }

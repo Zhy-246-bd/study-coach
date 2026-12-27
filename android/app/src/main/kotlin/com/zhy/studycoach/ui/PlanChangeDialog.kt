@@ -48,7 +48,7 @@ fun PlanChangeDialog(
                 if (preview.hoursBefore > 0 || preview.hoursAfter > 0) {
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("总时长", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("总时长", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.width(8.dp))
                         Text(
                             "${fmt(preview.hoursBefore)}h → ${fmt(preview.hoursAfter)}h",
@@ -60,7 +60,7 @@ fun PlanChangeDialog(
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 if (delta < 0) "少 ${fmt(-delta)}h" else "多 ${fmt(delta)}h",
-                                fontSize = 11.sp,
+                                fontSize = 13.sp,
                                 color = if (delta < 0) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.error,
                             )
@@ -73,7 +73,7 @@ fun PlanChangeDialog(
                     Spacer(Modifier.height(12.dp))
                     Text(
                         "会变的日子",
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                     )
                     Spacer(Modifier.height(6.dp))
@@ -82,18 +82,18 @@ fun PlanChangeDialog(
                             Modifier.fillMaxWidth().padding(vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(s.date.substring(5), fontSize = 12.sp, modifier = Modifier.width(52.dp))
+                            Text(s.date.substring(5), fontSize = 13.sp, modifier = Modifier.width(52.dp))
                             Text(
                                 "${s.beforeCount} 项 ${fmt(s.beforeHours)}h",
-                                fontSize = 11.sp,
+                                fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text(" → ", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(" → ", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
                                 "${s.afterCount} 项 ${fmt(s.afterHours)}h",
-                                fontSize = 11.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
                             )
                         }
@@ -101,7 +101,7 @@ fun PlanChangeDialog(
                     if (preview.changedDays > 5) {
                         Text(
                             "还有 ${preview.changedDays - 5} 天也会有变化",
-                            fontSize = 11.sp,
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp),
                         )
@@ -117,7 +117,7 @@ fun PlanChangeDialog(
                     ) {
                         Text(
                             "已经打过卡的 ${preview.frozenDays} 天原样保留，不会动",
-                            fontSize = 11.sp,
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         )
@@ -127,7 +127,7 @@ fun PlanChangeDialog(
                 Spacer(Modifier.height(10.dp))
                 Text(
                     "改完不满意可以撤销。",
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

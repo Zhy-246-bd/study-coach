@@ -28,6 +28,13 @@ export default function PlanList({ plans }) {
   const [error, setError] = useState('');
   const [openMenu, setOpenMenu] = useState(null); // 当前展开管理的计划 id
   const [showArchived, setShowArchived] = useState(false);
+  // 已结束默认折叠（点标题展开）
+  const [collapsed, setCollapsed] = useState(() => new Set(['ended']));
+  const toggleGroup = (st) => setCollapsed((c) => {
+    const n = new Set(c);
+    if (n.has(st)) n.delete(st); else n.add(st);
+    return n;
+  });
 
   const timer = useRef(null);
   const ignoreUntil = useRef(0);
@@ -154,14 +161,35 @@ export default function PlanList({ plans }) {
           </div>
         </div>
       ) : (
-        <p className="list-hint">长按计划可以多选</p>
+        <div className="list-tools">
+          <span className="list-hint">长按计划可以多选</span>
+          <button
+            type="button"
+            className="list-multi-btn"
+            onClick={() => { setSelecting(true); setSelected(new Set()); }}
+          >
+            多选
+          </button>
+        </div>
       )}
 
       {error && <p className="form-error">{error}</p>}
 
-      {grouped.map((g) => (
+      {grouped.map((g) => {
+        const isCollapsed = collapsed.has(g.st) && !selecting;
+        const foldable = g.st === 'ended';
+        return (
         <li key={g.st} className="plan-group">
-          <p className="plan-group-title">{g.label} · {g.list.length}</p>
+          <p className="plan-group-title">
+            {foldable ? (
+              <button type="button" className="group-toggle" onClick={() => toggleGroup(g.st)} aria-expanded={!isCollapsed}>
+                {g.label} · {g.list.length} <span className="group-caret">{isCollapsed ? '▸' : '▾'}</span>
+              </button>
+            ) : (
+              <>{g.label} · {g.list.length}</>
+            )}
+          </p>
+          {!isCollapsed && (
           <ul className="plan-list">
             {g.list.map((p) => {
               const isOn = selected.has(p.id);
@@ -258,8 +286,9 @@ export default function PlanList({ plans }) {
 
             })}
           </ul>
+          )}
         </li>
-      ))}
+      );})}
 
       {archivedCount > 0 && (
         <button
