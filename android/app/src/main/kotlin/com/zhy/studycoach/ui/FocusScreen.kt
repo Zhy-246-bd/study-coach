@@ -60,12 +60,14 @@ fun FocusScreen(
     val pomo = session?.pomodoroMin
     val pomoLeft = if (pomo != null) (pomo * 60 - (elapsedMs / 1000).toInt()).coerceAtLeast(0) else null
 
-    // 浅色背景下用深色字；深色背景用白色
-    // 只看背景本身是不是深色（纸白/暖米 = 浅底，必须用深色字）
-    val isDarkBg = bg.key == "indigo"
+    // 按背景亮度判断用深色字还是白色字（不依赖系统主题）
+    val bgLum = (androidx.compose.ui.graphics.Color(bg.top).red * 0.299f +
+        androidx.compose.ui.graphics.Color(bg.top).green * 0.587f +
+        androidx.compose.ui.graphics.Color(bg.top).blue * 0.114f)
+    val isDarkBg = bgLum < 0.5f
     // 浅底用固定深色字（不跟主题走，否则深色主题 + 纸白背景会白字白底）
     val ink = if (isDarkBg) androidx.compose.ui.graphics.Color(0xFFF2F5F1) else androidx.compose.ui.graphics.Color(0xFF1F251F)
-    val inkSoft = if (isDarkBg) androidx.compose.ui.graphics.Color(0xB3F2F5F1) else androidx.compose.ui.graphics.Color(0xFF5D665D)
+    val inkSoft = if (isDarkBg) androidx.compose.ui.graphics.Color(0xFFC2CBC3) else androidx.compose.ui.graphics.Color(0xFF4A544B)
     // 浅底用深绿（看得清），深底用提亮的绿
     val accent = if (isDarkBg) androidx.compose.ui.graphics.Color(0xFF7FB494) else androidx.compose.ui.graphics.Color(0xFF5A8F6E)
     val onAccent = if (isDarkBg) androidx.compose.ui.graphics.Color(0xFF0F1A12) else androidx.compose.ui.graphics.Color(0xFFFFFFFF)
@@ -169,7 +171,7 @@ fun FocusScreen(
 
                 if (session.isPaused) {
                     Spacer(Modifier.height(10.dp))
-                    Surface(shape = RoundedCornerShape(50), color = if (isDarkBg) androidx.compose.ui.graphics.Color(0x33FFFFFF) else androidx.compose.ui.graphics.Color(0xFFF3F2EE)) {
+                    Surface(shape = RoundedCornerShape(50), color = if (isDarkBg) androidx.compose.ui.graphics.Color(0xFF3A423B) else androidx.compose.ui.graphics.Color(0xFFF3F2EE)) {
                         Text(
                             "已暂停 · 这段时间不算学习",
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -195,7 +197,7 @@ fun FocusScreen(
                         progress = { (pct / 100).toFloat() },
                         modifier = Modifier.width(200.dp).height(5.dp).clip(CircleShape),
                         color = accent,
-                        trackColor = if (isDarkBg) androidx.compose.ui.graphics.Color(0x33FFFFFF)
+                        trackColor = if (isDarkBg) androidx.compose.ui.graphics.Color(0xFF3A423B)
                         else androidx.compose.ui.graphics.Color(0xFFE2EDE5),
                     )
                 }
@@ -250,7 +252,7 @@ fun FocusScreen(
             ) {
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = if (vm.musicOn) accent else (if (isDarkBg) androidx.compose.ui.graphics.Color(0x33FFFFFF) else androidx.compose.ui.graphics.Color(0xFFF3F2EE)),
+                    color = if (vm.musicOn) accent else (if (isDarkBg) androidx.compose.ui.graphics.Color(0xFF3A423B) else androidx.compose.ui.graphics.Color(0xFFF3F2EE)),
                     modifier = Modifier.clickable { vm.toggleFocusMusic() },
                 ) {
                     Text(
@@ -265,7 +267,7 @@ fun FocusScreen(
                         val on = vm.musicKind == k.key
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = if (on) accent else (if (isDarkBg) androidx.compose.ui.graphics.Color(0x33FFFFFF) else androidx.compose.ui.graphics.Color(0xFFF3F2EE)),
+                            color = if (on) accent else (if (isDarkBg) androidx.compose.ui.graphics.Color(0xFF3A423B) else androidx.compose.ui.graphics.Color(0xFFF3F2EE)),
                             modifier = Modifier.clickable { vm.chooseMusicKind(k.key) },
                         ) {
                             Text(

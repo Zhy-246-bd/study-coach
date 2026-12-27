@@ -39,6 +39,13 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun LoginScreen(vm: AppVm) {
     var phone by remember { mutableStateOf("") }
+    // 按实际背景亮度选文字色（和 Surface 的背景一致，不依赖系统主题开关）
+    val bgColor = MaterialTheme.colorScheme.background
+    val darkBg = (bgColor.red * 0.299f + bgColor.green * 0.587f + bgColor.blue * 0.114f) < 0.5f
+    val ink = if (darkBg) androidx.compose.ui.graphics.Color(0xFFF2F5F1) else androidx.compose.ui.graphics.Color(0xFF1F251F)
+    val inkSoft = if (darkBg) androidx.compose.ui.graphics.Color(0xFFB8C2B9) else androidx.compose.ui.graphics.Color(0xFF4A544B)
+    val onPrimary = androidx.compose.ui.graphics.Color(0xFFFFFFFF)
+
     var password by remember { mutableStateOf("") }
 
     val canSubmit = !vm.loading && phone.length == 11 && password.isNotBlank()
@@ -58,17 +65,18 @@ fun LoginScreen(vm: AppVm) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
-        Text("学习教练", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("学习教练", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = ink)
         Text(
             "登录一次用来调用 AI 生成计划。计划和打卡都保存在手机本地。",
             style = MaterialTheme.typography.bodySmall,
+            color = inkSoft,
             modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
         )
 
         OutlinedTextField(
             value = phone,
             onValueChange = { phone = it.filter { c -> c.isDigit() }.take(11) },
-            label = { Text("手机号") },
+            label = { Text("手机号", color = inkSoft) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Phone,
@@ -80,7 +88,7 @@ fun LoginScreen(vm: AppVm) {
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
-            label = { Text("密码") },
+            label = { Text("密码", color = inkSoft) },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(
@@ -110,7 +118,7 @@ fun LoginScreen(vm: AppVm) {
             enabled = canSubmit,
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
         ) {
-            Text(if (vm.loading) "登录中…" else "登录")
+            Text(if (vm.loading) "登录中…" else "登录", color = onPrimary)
         }
 
         if (vm.loading) CircularProgressIndicator(Modifier.padding(top = 12.dp))
