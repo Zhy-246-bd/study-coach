@@ -42,7 +42,26 @@ function weekIndexFor(plan, weeks) {
   return Math.min(weeks, Math.max(1, Math.floor(diff / 7) + 1));
 }
 
-export default function PlanBoard({ planId, plan, initialCheckins, initialReports, staleWeeks = [] }) {
+/** 从 plan.days 兜底算 stats（DB 里读出的 plan 不一定带 stats） */
+function ensurePlanStats(plan) {
+  if (plan && plan.stats) return plan;
+  const days = (plan && plan.days) || [];
+  const totalTasks = days.reduce((s, d) => s + ((d.tasks || []).length), 0);
+  const totalHours = days.reduce((s, d) => s + (d.tasks || []).reduce((x, t) => x + (Number(t.estimated_hours) || 0), 0), 0);
+  const totalCapacity = days.reduce((s, d) => s + (Number(d.capacity_hours) || 0), 0);
+  return {
+    ...plan,
+    stats: {
+      total_tasks: totalTasks,
+      total_hours: totalHours,
+      total_capacity: totalCapacity,
+      utilization: totalCapacity > 0 ? Math.round((totalHours / totalCapacity) * 100) : 0,
+    },
+  };
+}
+
+export default function PlanBoard({ planId, plan: rawPlan, initialCheckins, initialReports, staleWeeks = [] }) {
+  const plan = ensurePlanStats(rawPlan);
   const [marks, setMarks] = useState(() => {
     const m = {};
     for (const c of initialCheckins) m[`${c.date}#${c.task_index}`] = c.status;
@@ -366,25 +385,6 @@ export default function PlanBoard({ planId, plan, initialCheckins, initialReport
           {reportError && <div className="error-inline">{reportError}</div>}
         </div>
 
-        {/* ---------- 一键应用 ---------- */}
-        {current?.report?.action && (
-          <div className="apply-box">
-            <div>
-              <b>建议：任务量 ×{current.report.action.factor}</b>
-              {current.report.action.reason && <span className="muted"> — {current.report.action.reason}</span>}
-            </div>
-            <button
-              type="button"
-              className="primary"
-              style={{ maxWidth: '190px' }}
-              onClick={() => applyAdjustment(current.report.action.factor)}
-              disabled={applying}
-            >
-              {applying ? '重排中…' : '应用到剩余计划'}
-            </button>
-          </div>
-        )}
-
         {/* 每天学多久：先给系统建议，也可以自己选 */}
         <div className="load-box">
           <div className="load-head">
@@ -483,7 +483,7 @@ export default function PlanBoard({ planId, plan, initialCheckins, initialReport
       </div>
 
       <p className="muted" style={{ marginTop: '20px' }}>
-        点任务前的按钮：未做 ⇄ 完成。想改任务量，用下面的「调整」。</p>
+        点任务前的按钮：未做 ⇄ 完成。想改每天学多久，用上面的「每天学多久」。</p>
     </div>
   );
 }
