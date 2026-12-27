@@ -173,6 +173,8 @@ export default function PetWidget() {
 
     // 每分钟查一次：够密，人能感觉到"它注意到了"，又不至于刷屏
     const tick = setInterval(() => {
+      // 页面在后台就不主动开口（也不调用接口）
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       if (bubbleRef.current || sheetOpen) return;
 
       const idleMin = (Date.now() - lastActiveRef.current) / 60000;

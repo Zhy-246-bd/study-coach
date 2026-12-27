@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { fetchDeduped } from '@/lib/fetch-dedupe';
 
 function IconToday() {
   return (
@@ -89,8 +90,9 @@ export default function TabBar() {
     if (!onBuddies) return undefined;
 
     const load = () => {
-      fetch('/api/buddies')
-        .then((r) => (r.ok ? r.json() : null))
+      // 页面在后台就不拉了
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      fetchDeduped('/api/buddies')
         .then((d) => {
           if (!alive || !d) return;
           const n = Number(d.unreadTotal) || (d.incoming || []).length || 0;

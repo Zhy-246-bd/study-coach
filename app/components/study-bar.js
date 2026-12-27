@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { fetchDeduped } from '@/lib/fetch-dedupe';
 import { usePathname } from 'next/navigation';
 import { postJSON } from '@/lib/fetcher';
 
@@ -126,8 +127,10 @@ export default function StudyBar() {
 
     let alive = true;
     const check = async () => {
+      // 页面在后台就不拉了，回来再拉
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       try {
-        const res = await fetch('/api/buddies').then((r) => r.json());
+        const res = await fetchDeduped('/api/buddies');
         if (!alive) return;
         const list = (res?.buddies || [])
           .filter((b) => b.studying)
@@ -139,7 +142,7 @@ export default function StudyBar() {
     };
 
     check();
-    const t = setInterval(check, 30_000);
+    const t = setInterval(check, 60_000);
     return () => {
       alive = false;
       clearInterval(t);
