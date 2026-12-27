@@ -39,8 +39,7 @@ export default async function SettingsPage() {
     <div className="wrap">
       <header className="page-head">
         <div>
-          <Link className="back" href="/me">← 我的</Link>
-          <h1 className="page-title" style={{ marginTop: 8 }}>设置</h1>
+          <h1 className="page-title">设置</h1>
         </div>
       </header>
 
