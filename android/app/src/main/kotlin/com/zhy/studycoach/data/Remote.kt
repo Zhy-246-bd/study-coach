@@ -238,6 +238,42 @@ class Remote(private val context: Context) {
         }
     }
 
+    /** 注册新账号（成功后自动登录） */
+    suspend fun register(phone: String, password: String) = withContext(Dispatchers.IO) {
+        val body = JSONObject().apply {
+            put("phone", phone)
+            put("password", password)
+        }.toString()
+
+        val conn = try {
+            open("/api/auth/register", "POST", body)
+        } catch (e: Exception) {
+            throw ApiException("连不上服务器，检查网络后重试")
+        }
+
+        val text = readText(conn)
+        val code = conn.responseCode
+
+        when (code) {
+            200 -> {
+                conn.getHeaderField("Set-Cookie")?.let { cookie = it.substringBefore(';') }
+                conn.disconnect()
+                runCatching { fetchProfile().id }.getOrNull()?.let { if (it.isNotBlank()) myUserId = it }
+                runCatching { JSONObject(text) }.getOrDefault(JSONObject())
+            }
+            400, 409 -> {
+                conn.disconnect()
+                throw ApiException(
+                    runCatching { JSONObject(text).str("error") }
+                        .getOrDefault("").ifBlank { "注册失败" },
+                )
+            }
+            else -> {
+                conn.disconnect()
+                throw ApiException("服务器返回 $code")
+            }
+        }
+    }
     /* ---------------- 计划 ---------------- */
 
     /** 让 AI 生成计划；云端也会存一份，但本应用以本地数据库为准 */

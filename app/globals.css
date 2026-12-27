@@ -5791,6 +5791,18 @@ button.primary {
 /* ---------- 手机端：开始自习入口放日历上方，不压日期 ---------- */
 
 .cal-start-row { display: flex; justify-content: center; margin: 14px 0 8px; }
+
+/* 放在页面最上方的那一版：更大更醒目 */
+.cal-start-row.top-start { margin: 4px 0 14px; }
+.cal-start-row.top-start .cal-start-focus {
+  width: 100%;
+  justify-content: center;
+  padding: 14px 18px;
+  border-radius: 14px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 1px;
+}
 .cal-start-focus {
   display: inline-flex;
   align-items: center;

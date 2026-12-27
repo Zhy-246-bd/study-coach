@@ -77,7 +77,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         fun chooseMusicKind(key: String) {
         musicKind = key
         store.setSetting("focus_music_kind", key)
-        if (focusMusic.isPlaying) focusMusic.start(getApplication(), key)
+        // 点曲目就直接放（没开也开起来）
+        focusMusic.start(getApplication(), key)
+        musicOn = focusMusic.isPlaying
     }
 
     fun stopFocusMusic() {
@@ -1491,6 +1493,26 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 syncAll(silent = true)
             } catch (e: Exception) {
                 error = e.message ?: "登录失败"
+            } finally {
+                loading = false
+            }
+        }
+    }
+    /** 注册新账号并自动登录 */
+    fun register(phone: String, password: String) {
+        if (loading) return
+        loading = true
+        error = null
+        viewModelScope.launch {
+            try {
+                remote.register(phone, password)
+                loggedIn = true
+                store.clearAllPlans()
+                selectedId = null
+                refresh()
+                syncAll(silent = true)
+            } catch (e: Exception) {
+                error = e.message ?: "注册失败"
             } finally {
                 loading = false
             }

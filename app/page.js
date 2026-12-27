@@ -118,6 +118,13 @@ export default async function Home({ searchParams }) {
         <h1 className="page-title brand-title">学习教练</h1>
       </header>
 
+      {/* 开始自习：放在最上方，最醒目的入口 */}
+      <div className="cal-start-row top-start">
+        <Link className="cal-start-focus" href="/focus">
+          <span aria-hidden>▶</span> 开始自习
+        </Link>
+      </div>
+
       {/* 1. 今天做什么 */}
       <TodayBoard
         key={selected}
@@ -129,13 +136,6 @@ export default async function Home({ searchParams }) {
         hasPlans={plans.length > 0}
         stats={stats}
       />
-
-      {/* 手机端：开始自习入口放在日历上方，不悬浮压日历 */}
-      <div className="cal-start-row">
-        <Link className="cal-start-focus" href="/focus">
-          <span aria-hidden>▶</span> 开始自习
-        </Link>
-      </div>
 
       {!isToday && (
         <div className="view-day-bar">

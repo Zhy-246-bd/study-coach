@@ -45,7 +45,7 @@ import com.zhy.studycoach.ui.theme.StudyCoachTheme
  * 「我的」页下面的二级页面。
  * 用简单的状态机，不引入 Navigation 库 —— 层级只有一层，够用就好。
  */
-private enum class MePage { Root, Pet, PetChat, Profile, Stats, Settings }
+private enum class MePage { Root, PetChat, Profile, Stats, Settings }
 
 @Composable
 fun StudyCoachApp(vm: AppVm = viewModel()) {
@@ -194,16 +194,13 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
                     else -> when (mePage) {
                         MePage.Root -> MeScreen(
                             vm = vm,
-                            onOpenPet = { mePage = MePage.Pet },
+                            onOpenPet = { mePage = MePage.PetChat },
                             onOpenProfile = { mePage = MePage.Profile },
                             onOpenStats = { mePage = MePage.Stats },
                             onOpenSettings = { mePage = MePage.Settings },
                             scrollState = meScroll,
                         )
-                        MePage.Pet -> SubPageScaffold("卷卷", onBack = { mePage = MePage.Root }) {
-                            PetScreen(vm, onOpenChat = { mePage = MePage.PetChat })
-                        }
-                        MePage.PetChat -> SubPageScaffold("和卷卷说说", onBack = { mePage = MePage.Pet }) {
+                        MePage.PetChat -> SubPageScaffold("和卷卷说说", onBack = { mePage = MePage.Root }) {
                             PetChatScreen(vm)
                         }
                         MePage.Profile -> SubPageScaffold("编辑资料", onBack = { mePage = MePage.Root }) {

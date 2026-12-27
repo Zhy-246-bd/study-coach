@@ -136,6 +136,26 @@ fun TodayScreen(
             }
         }
 
+        /* ---------- 开始自习（最上方，醒目入口） ---------- */
+        item {
+            Button(
+                onClick = { onOpenFocusFree() },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp).height(56.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            ) {
+                Text(
+                    "开始自习",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.sp,
+                )
+            }
+        }
+
         /* ---------- 今天投入（唯一的白卡片） ---------- */
         item {
             Card(
@@ -256,31 +276,6 @@ fun TodayScreen(
             }
         }
 
-        /* ---------- 自由自习入口（不抢主流程） ---------- */
-        item {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 20.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { onOpenFocusFree() }
-                    .padding(vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "自由自习",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Medium,
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "不计任务，直接开始计时",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
     }
 
     // 改实际用时：只改这条打卡的时长，不影响任务预计时长

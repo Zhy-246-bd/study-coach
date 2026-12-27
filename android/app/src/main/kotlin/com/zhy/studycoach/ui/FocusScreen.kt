@@ -60,11 +60,8 @@ fun FocusScreen(
     val pomo = session?.pomodoroMin
     val pomoLeft = if (pomo != null) (pomo * 60 - (elapsedMs / 1000).toInt()).coerceAtLeast(0) else null
 
-    // 按背景亮度判断用深色字还是白色字（不依赖系统主题）
-    val bgLum = (androidx.compose.ui.graphics.Color(bg.top).red * 0.299f +
-        androidx.compose.ui.graphics.Color(bg.top).green * 0.587f +
-        androidx.compose.ui.graphics.Color(bg.top).blue * 0.114f)
-    val isDarkBg = bgLum < 0.5f
+    // 按背景 key 判断用深色字还是白色字（纸白/暖米=浅底，夜空=深底）
+    val isDarkBg = bg.key == "indigo"
     // 浅底用固定深色字（不跟主题走，否则深色主题 + 纸白背景会白字白底）
     val ink = if (isDarkBg) androidx.compose.ui.graphics.Color(0xFFF2F5F1) else androidx.compose.ui.graphics.Color(0xFF1F251F)
     val inkSoft = if (isDarkBg) androidx.compose.ui.graphics.Color(0xFFC2CBC3) else androidx.compose.ui.graphics.Color(0xFF4A544B)
@@ -213,6 +210,7 @@ fun FocusScreen(
                         modifier = Modifier.height(46.dp).widthIn(min = 108.dp),
                         shape = CircleShape,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = ink),
+                        border = androidx.compose.foundation.BorderStroke(1.5.dp, if (isDarkBg) androidx.compose.ui.graphics.Color(0x66FFFFFF) else androidx.compose.ui.graphics.Color(0x661F251F)),
                     ) {
                         Text(if (session.isPaused) "继续" else "暂停", fontSize = 15.sp)
                     }
@@ -262,10 +260,9 @@ fun FocusScreen(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                     )
                 }
-                if (vm.musicOn) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FocusMusicPlayer.TRACKS.forEach { k ->
-                            val on = vm.musicKind == k.key
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FocusMusicPlayer.TRACKS.forEach { k ->
+                            val on = vm.musicOn && vm.musicKind == k.key
                             Surface(
                                 shape = RoundedCornerShape(50),
                                 color = if (on) accent else (if (isDarkBg) androidx.compose.ui.graphics.Color(0xFF3A423B) else androidx.compose.ui.graphics.Color(0xFFF3F2EE)),
@@ -278,7 +275,6 @@ fun FocusScreen(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 )
                             }
-                        }
                     }
                 }
             }
