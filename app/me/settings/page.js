@@ -43,11 +43,6 @@ export default async function SettingsPage() {
       value: `${settings.pet_proactive === false ? '提醒关' : '主动提醒'} · ${fmt(quiet.start)}–${fmt(quiet.end)}`,
     },
     {
-      href: '/me/settings/privacy',
-      title: '隐私',
-      value: '搭子可见范围',
-    },
-    {
       href: '/me/settings/data',
       title: '数据管理',
       value: '学习报告 / 导出',

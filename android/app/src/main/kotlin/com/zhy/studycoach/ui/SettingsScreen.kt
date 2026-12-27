@@ -77,8 +77,6 @@ fun SettingsScreen(
                 Divider()
                 SettingsRow("外观", tail = themeLabel(s.theme), onClick = { onSection("appearance") })
                 Divider()
-                SettingsRow("隐私", tail = "搭子可见范围", onClick = { onSection("privacy") })
-                Divider()
                 SettingsRow("数据管理", tail = "导出 / 同步", onClick = { onSection("data") })
                 Divider()
                 SettingsRow("关于", tail = "v${appVersionName()}", onClick = { onSection("about") })
@@ -182,21 +180,6 @@ fun SettingsScreen(
                     }
                 }
 
-                "privacy" -> {
-                    SettingsCard {
-                        SwitchRow("搭子能看到我的学习状态", s.showStatus, "是否在学、今天做了几项") {
-                            vm.updateSettings { s -> s.copy(showStatus = it) }
-                        }
-                        Divider()
-                        SwitchRow("搭子能看到学习时长", s.showHours, "今天学了多久") {
-                            vm.updateSettings { s -> s.copy(showHours = it) }
-                        }
-                        Divider()
-                        SwitchRow("搭子能看到我刚完成的任务", s.showTask, "具体任务内容（默认关）") {
-                            vm.updateSettings { s -> s.copy(showTask = it) }
-                        }
-                    }
-                }
 
                 "data" -> {
                     SettingsCard {

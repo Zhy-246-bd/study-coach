@@ -4,10 +4,8 @@ import { getCurrentUser } from '@/lib/auth';
 import { getSettings } from '@/lib/user-settings';
 import { listMemories, memoryEnabled, getQuiet } from '@/lib/pet-memory';
 import SettingsClient from '../settings-client';
-import PrivacyToggle from '../privacy-toggle';
 import StudyPrefs from '../study-prefs';
 import PetSettings from '../pet-settings';
-import SettingSwitch from '../setting-switch';
 
 export const dynamic = 'force-dynamic';
 
@@ -72,23 +70,6 @@ export default async function SettingsSectionPage({ params }) {
 
         {section === 'pet' && <PetSettings initial={settings} memory={memoryState} />}
 
-        {section === 'privacy' && (
-          <>
-            <PrivacyToggle initial={settings.show_task} />
-            <PrivacyRow
-              label="搭子能看到我的学习状态"
-              desc="是否在学、今天做了几项"
-              field="show_status"
-              initial={settings.show_status !== false}
-            />
-            <PrivacyRow
-              label="搭子能看到学习时长"
-              desc="今天学了多久"
-              field="show_hours"
-              initial={settings.show_hours !== false}
-            />
-          </>
-        )}
 
         {section === 'data' && (
           <>
@@ -110,18 +91,5 @@ export default async function SettingsSectionPage({ params }) {
         )}
       </div>
     </div>
-  );
-}
-
-/** 服务端组件里的小开关行（受控走 SettingSwitch） */
-function PrivacyRow({ label, desc, field, initial }) {
-  return (
-    <label className="privacy-row">
-      <span>
-        <span className="privacy-title">{label}</span>
-        <span className="privacy-desc">{desc}</span>
-      </span>
-      <SettingSwitch field={field} initial={initial} />
-    </label>
   );
 }

@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { fetchDeduped } from '@/lib/fetch-dedupe';
 import { usePathname } from 'next/navigation';
 import { postJSON } from '@/lib/fetcher';
 
@@ -25,8 +24,6 @@ export default function StudyBar() {
   const [summary, setSummary] = useState(null);
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
-  /** 正在自习的搭子：[{ name, minutes }]，最多取前三个人 */
-  const [mates, setMates] = useState([]);
   const pingRef = useRef(null);
   const path = usePathname() || '/';
 
@@ -118,36 +115,6 @@ export default function StudyBar() {
     }
   }, [busy]);
 
-  // 自习中：每 30 秒看一下有哪些搭子也在学
-  useEffect(() => {
-    if (!session) {
-      setMates([]);
-      return undefined;
-    }
-
-    let alive = true;
-    const check = async () => {
-      // 页面在后台就不拉了，回来再拉
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      try {
-        const res = await fetchDeduped('/api/buddies');
-        if (!alive) return;
-        const list = (res?.buddies || [])
-          .filter((b) => b.studying)
-          .map((b) => ({ name: b.name, minutes: b.studying.minutes }));
-        setMates(list);
-      } catch {
-        /* 拿不到就当作没人在学，不打扰 */
-      }
-    };
-
-    check();
-    const t = setInterval(check, 60_000);
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
-  }, [session]);
 
   // 别的地方（比如今天页）也能触发开始
   useEffect(() => {
@@ -156,7 +123,7 @@ export default function StudyBar() {
     return () => window.removeEventListener('study:start', onStart);
   }, [start]);
 
-  // 别的地方（比如搭子页的"我也开始"）已经开始了，这里同步一下状态，
+  // 别的地方（比如首页）已经开始自习了，这里同步一下状态，
   // 不然底部还显示"开始自习"，点了会重复开一个会话
   useEffect(() => {
     const onStarted = async () => {
@@ -201,13 +168,6 @@ export default function StudyBar() {
             <span className="sb-time">{mm}:{ss}</span>
             <span className="sb-label">自习中</span>
             {/* 有人一起学的时候把名字带上，这是"一起"的关键 */}
-            {mates.length > 0 && (
-              <span className="sb-mates">
-                {mates.length === 1
-                  ? `${mates[0].name} 也在学`
-                  : `还有 ${mates.length} 个人在学`}
-              </span>
-            )}
           </button>
           <button type="button" className="sb-end" onClick={end} disabled={busy}>
             {busy ? '…' : '结束'}

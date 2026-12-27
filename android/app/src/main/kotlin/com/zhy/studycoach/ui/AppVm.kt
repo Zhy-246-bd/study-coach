@@ -6,9 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.zhy.studycoach.data.BuddyList
 import com.zhy.studycoach.data.LoadSuggestion
-import com.zhy.studycoach.data.Message
 import com.zhy.studycoach.data.ChatRules
 import com.zhy.studycoach.data.PetNudge
 import com.zhy.studycoach.data.PetState
@@ -185,7 +183,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         startTicker()
         version += 1
 
-        // 同步到服务端（搭子页/Web 才能看到"正在学"）
+        // 同步到服务端（Web 才能看到"正在学"）
         syncSession("start", task)
 
         // 环境音：按偏好自动开（用户随时可在专注页关掉）
@@ -240,7 +238,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         stopTicker()
         stopFocusMusic()
         focus = null
-        // 同步结束到服务端，搭子页立刻不再显示"正在学"
+        // 同步结束到服务端，Web 立刻不再显示"正在学"
         syncSession("end")
 
         val netMs = ended?.netMs ?: 0L
@@ -643,6 +641,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     var version by mutableStateOf(0)
         private set
 
+    /** 通用提示（同步失败/删除失败等） */
+    var toastMsg by mutableStateOf<String?>(null)
+
     /* ---------------- 我的 ---------------- */
 
     /** 云端个人资料（含学习号）；null 表示还没加载或加载失败 */
@@ -780,193 +781,6 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /* ---------------- 搭子 ---------------- */
-
-    var buddies by mutableStateOf<BuddyList>(BuddyList())
-        private set
-    var buddiesLoading by mutableStateOf(false)
-        private set
-    var buddiesError by mutableStateOf<String?>(null)
-
-    /** 正在处理中的邀请 id，用于禁用按钮防重复点击 */
-    var busyBuddyId by mutableStateOf<String?>(null)
-        private set
-
-    /** 邀请结果提示 */
-    var buddyToast by mutableStateOf<String?>(null)
-
-    init {
-        // 先读本地缓存，界面立刻有内容。
-        // 同步相关的字段在后面声明，这里不能碰，所以同步放到 syncAll 首次调用时做。
-        refresh()
-    }
-
-    /** 拉搭子列表 */
-    fun loadBuddies() {
-        if (buddiesLoading || !loggedIn) return
-        buddiesLoading = true
-        buddiesError = null
-        viewModelScope.launch {
-            try {
-                buddies = remote.fetchBuddies()
-            } catch (e: Exception) {
-                buddiesError = e.message ?: "搭子列表加载失败"
-            } finally {
-                buddiesLoading = false
-            }
-        }
-    }
-
-    /** 按手机号或学习号邀请 */
-    fun inviteBuddy(phoneOrCode: String, done: (Boolean) -> Unit = {}) {
-        if (buddiesLoading) return
-        buddiesLoading = true
-        buddiesError = null
-        viewModelScope.launch {
-            try {
-                val msg = remote.inviteBuddy(phoneOrCode)
-                buddyToast = msg
-                // 刷新一下，把"发出的邀请"补上
-                buddies = remote.fetchBuddies()
-                done(true)
-            } catch (e: Exception) {
-                buddiesError = e.message ?: "邀请失败"
-                done(false)
-            } finally {
-                buddiesLoading = false
-            }
-        }
-    }
-
-    /** 同意或拒绝邀请 */
-    fun decideBuddy(id: String, action: String) {
-        if (busyBuddyId != null) return
-        busyBuddyId = id
-        buddiesError = null
-        viewModelScope.launch {
-            try {
-                remote.decideBuddy(id, action)
-                buddyToast = if (action == "accept") "已同意" else "已拒绝"
-                buddies = remote.fetchBuddies()
-            } catch (e: Exception) {
-                buddiesError = e.message ?: "处理失败"
-            } finally {
-                busyBuddyId = null
-            }
-        }
-    }
-
-    /** 解除搭子 */
-    fun removeBuddy(id: String) {
-        if (busyBuddyId != null) return
-        busyBuddyId = id
-        viewModelScope.launch {
-            try {
-                remote.removeBuddy(id)
-                buddies = remote.fetchBuddies()
-            } catch (e: Exception) {
-                buddiesError = e.message ?: "解除失败"
-            } finally {
-                busyBuddyId = null
-            }
-        }
-    }
-
-    /** 撤回自己发出的邀请 */
-    fun cancelInvite(id: String) {
-        if (busyBuddyId != null) return
-        busyBuddyId = id
-        viewModelScope.launch {
-            try {
-                remote.cancelInvite(id)
-                buddyToast = "已撤回邀请"
-                buddies = remote.fetchBuddies()
-            } catch (e: Exception) {
-                buddiesError = e.message ?: "撤回失败"
-            } finally {
-                busyBuddyId = null
-            }
-        }
-    }
-
-    /* ---------------- 搭子详情 / 共同自习 ---------------- */
-
-    /** 正在看的搭子详情 JSON；null = 没打开 */
-    var buddyDetail by mutableStateOf<org.json.JSONObject?>(null)
-    var buddyDetailLoading by mutableStateOf(false)
-    private set
-
-    fun openBuddyDetail(userId: String) {
-        buddyDetailLoading = true
-        buddyDetail = null
-        viewModelScope.launch {
-            try {
-                buddyDetail = withContext(Dispatchers.IO) { remote.buddyDetail(userId) }
-            } catch (e: Exception) {
-                buddyToast = e.message ?: "读取详情失败"
-            } finally {
-                buddyDetailLoading = false
-            }
-        }
-    }
-
-    fun closeBuddyDetail() {
-        buddyDetail = null
-    }
-
-    /** 邀请对方一起自习 */
-    fun inviteCoStudy(userId: String) {
-        viewModelScope.launch {
-            try {
-                withContext(Dispatchers.IO) { remote.inviteCoStudy(userId) }
-                buddyToast = "已邀请对方一起自习，等对方回应"
-            } catch (e: Exception) {
-                buddyToast = e.message ?: "邀请失败"
-            }
-        }
-    }
-
-    /** 回应共同自习邀请 */
-    fun respondCoStudy(userId: String, inviteId: String, accept: Boolean) {
-        viewModelScope.launch {
-            try {
-                withContext(Dispatchers.IO) { remote.respondCoStudy(userId, inviteId, accept) }
-                buddyToast = if (accept) "已开始共同自习" else "已婉拒"
-                buddies = remote.fetchBuddies()
-            } catch (e: Exception) {
-                buddyToast = e.message ?: "操作失败"
-            }
-        }
-    }
-
-    /** 结束共同自习 */
-    fun endCoStudy(userId: String, inviteId: String) {
-        viewModelScope.launch {
-            try {
-                withContext(Dispatchers.IO) { remote.endCoStudy(userId, inviteId) }
-                buddyToast = "共同自习结束"
-                buddies = remote.fetchBuddies()
-            } catch (e: Exception) {
-                buddyToast = e.message ?: "操作失败"
-            }
-        }
-    }
-
-    /** 我的搭子码（6 位）；空 = 还没拉到 */
-    val myBuddyCode: String get() = buddies.code
-
-    /** 复制到剪贴板（提示一下） */
-    fun copyBuddyCode() {
-        val code = buddies.code
-        if (code.isBlank()) return
-        runCatching {
-            val cm = getApplication<android.app.Application>()
-                .getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("搭子码", code))
-        }
-        buddyToast = "已复制搭子码 $code"
-    }
-
     /* ---------------- 编辑资料 ---------------- */
 
     var profileSaving by mutableStateOf(false)
@@ -1004,87 +818,11 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                     this@AppVm.nickname = p.nickname
                     store.setSetting("nickname", p.nickname)
                 }
-                // 我的页里的搭子名字用的是云端快照，改完刷新一下
-                buddies = remote.fetchBuddies()
                 onDone()
             } catch (e: Exception) {
                 profileSaveError = e.message ?: "保存失败"
             } finally {
                 profileSaving = false
-            }
-        }
-    }
-
-    /* ---------------- 搭子聊天 ---------------- */
-
-    /** 当前会话的消息（按时间正序） */
-    var messages by mutableStateOf<List<Message>>(emptyList())
-        private set
-    var chatLoading by mutableStateOf(false)
-        private set
-    var chatSending by mutableStateOf(false)
-        private set
-    var chatError by mutableStateOf<String?>(null)
-
-    /** 当前会话对应的对方 user id，用于丢弃串台的结果 */
-    private var chatPeer: String = ""
-
-    fun openChat(peerUserId: String) {
-        if (peerUserId.isBlank()) {
-            chatError = "找不到对方的账号"
-            return
-        }
-        chatPeer = peerUserId
-        messages = emptyList()
-        chatError = null
-        loadMessages()
-    }
-
-    fun loadMessages() {
-        val peer = chatPeer
-        if (peer.isBlank() || chatLoading) return
-        chatLoading = true
-        viewModelScope.launch {
-            try {
-                val page = remote.fetchMessages(peer)
-                // 期间如果切到别的会话，丢弃这次结果
-                if (peer == chatPeer) messages = page.messages
-            } catch (e: Exception) {
-                if (peer == chatPeer) chatError = e.message ?: "读不到消息"
-            } finally {
-                chatLoading = false
-            }
-        }
-    }
-
-    /**
-     * 发一条消息。
-     * 成功后列表直接换成服务端返回的，不用再拉一次。
-     */
-    fun sendMessage(text: String, onSent: () -> Unit = {}) {
-        val peer = chatPeer
-        val body = text.trim()
-        if (peer.isBlank() || chatSending) return
-        ChatRules.check(body)?.let { msg ->
-            chatError = msg
-            return
-        }
-
-        chatSending = true
-        chatError = null
-        viewModelScope.launch {
-            try {
-                val page = remote.sendMessage(peer, body)
-                if (peer == chatPeer) {
-                    messages = page.messages
-                    onSent()
-                }
-                // 顺带刷新搭子列表，让"最后一条消息"预览同步
-                buddies = runCatching { remote.fetchBuddies() }.getOrDefault(buddies)
-            } catch (e: Exception) {
-                if (peer == chatPeer) chatError = e.message ?: "发送失败"
-            } finally {
-                chatSending = false
             }
         }
     }
@@ -1597,10 +1335,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 }
 
                 if (!silent && !report.ok) {
-                    buddyToast = report.errors.first()
+                    toastMsg = report.errors.first()
                 }
             } catch (e: Exception) {
-                if (!silent) buddyToast = e.message ?: "同步失败"
+                if (!silent) toastMsg = e.message ?: "同步失败"
             } finally {
                 syncing = false
             }
@@ -1722,7 +1460,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 if (selectedId == id) selectedId = null
                 refresh()
             } catch (e: Exception) {
-                buddyToast = e.message ?: "删除失败，检查网络后重试"
+                toastMsg = e.message ?: "删除失败，检查网络后重试"
             }
         }
     }

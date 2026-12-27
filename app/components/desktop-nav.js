@@ -10,8 +10,7 @@ const LINKS = [
     label: '计划',
     match: (p) => p.startsWith('/plans') || p.startsWith('/plan/') || p === '/new',
   },
-  { href: '/me/buddies', label: '搭子', match: (p) => p.startsWith('/me/buddies') },
-  { href: '/me', label: '我的', match: (p) => p.startsWith('/me') && !p.startsWith('/me/buddies') },
+  { href: '/me', label: '我的', match: (p) => p.startsWith('/me') },
 ];
 
 export default function DesktopNav() {
