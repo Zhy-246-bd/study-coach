@@ -43,7 +43,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     var focusTask by mutableStateOf<com.zhy.studycoach.data.Task?>(null)
     var focusTaskPlanTitle by mutableStateOf("")
 
-    /* ---------------- 专注页环境音 ---------------- */
+    /* ---------------- 专注页音乐 ---------------- */
 
     private val focusMusic = FocusMusicPlayer()
 
@@ -51,8 +51,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     var musicOn by mutableStateOf(false)
         private set
 
-    /** 当前音色 key（rain | white | forest），从设置里恢复 */
-    var musicKind by mutableStateOf(store.getSetting("focus_music_kind", "rain"))
+    /** 当前曲目 key（canon | kiss | whispers | clair），从设置里恢复 */
+    var musicKind by mutableStateOf(store.getSetting("focus_music_kind", "canon"))
         private set
 
     /** 是否希望进入专注页时自动开始（默认开） */
@@ -64,7 +64,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             focusMusic.stop()
             musicOn = false
         } else {
-            focusMusic.start(FocusMusicPlayer.kindOf(musicKind))
+            focusMusic.start(getApplication(), musicKind)
             musicOn = focusMusic.isPlaying
         }
     }
@@ -77,7 +77,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         fun chooseMusicKind(key: String) {
         musicKind = key
         store.setSetting("focus_music_kind", key)
-        if (focusMusic.isPlaying) focusMusic.setKind(FocusMusicPlayer.kindOf(key))
+        if (focusMusic.isPlaying) focusMusic.start(getApplication(), key)
     }
 
     fun stopFocusMusic() {
@@ -88,7 +88,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     /** 开始专注时按偏好自动开音乐 */
     private fun maybeAutoMusic() {
         if (musicAuto && !focusMusic.isPlaying) {
-            focusMusic.start(FocusMusicPlayer.kindOf(musicKind))
+            focusMusic.start(getApplication(), musicKind)
             musicOn = focusMusic.isPlaying
         }
     }

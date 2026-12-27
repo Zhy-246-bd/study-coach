@@ -245,10 +245,10 @@ fun FocusScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            // 环境音：开关 + 音色
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            // 音乐：开关 + 曲目
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Surface(
                     shape = RoundedCornerShape(50),
@@ -256,26 +256,28 @@ fun FocusScreen(
                     modifier = Modifier.clickable { vm.toggleFocusMusic() },
                 ) {
                     Text(
-                        if (vm.musicOn) "♫ 环境音 开" else "♫ 环境音 关",
+                        if (vm.musicOn) "♫ 音乐 开" else "♫ 音乐 关",
                         fontSize = 13.sp,
                         color = if (vm.musicOn) onAccent else inkSoft,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                     )
                 }
                 if (vm.musicOn) {
-                    FocusMusicPlayer.KINDS.forEach { k ->
-                        val on = vm.musicKind == k.key
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = if (on) accent else (if (isDarkBg) androidx.compose.ui.graphics.Color(0xFF3A423B) else androidx.compose.ui.graphics.Color(0xFFF3F2EE)),
-                            modifier = Modifier.clickable { vm.chooseMusicKind(k.key) },
-                        ) {
-                            Text(
-                                k.label,
-                                fontSize = 12.sp,
-                                color = if (on) onAccent else inkSoft,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FocusMusicPlayer.TRACKS.forEach { k ->
+                            val on = vm.musicKind == k.key
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (on) accent else (if (isDarkBg) androidx.compose.ui.graphics.Color(0xFF3A423B) else androidx.compose.ui.graphics.Color(0xFFF3F2EE)),
+                                modifier = Modifier.clickable { vm.chooseMusicKind(k.key) },
+                            ) {
+                                Text(
+                                    k.label,
+                                    fontSize = 12.sp,
+                                    color = if (on) onAccent else inkSoft,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
                         }
                     }
                 }

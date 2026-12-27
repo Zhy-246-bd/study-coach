@@ -135,7 +135,7 @@ fun SettingsScreen(
                             vm.updateSettings { it.copy(breakMinutes = next) }
                         })
                         Divider()
-                        SwitchRow("专注环境音", vm.musicAuto, "进专注页自动放雨声/白噪音，可随时关") {
+                        SwitchRow("专注音乐", vm.musicAuto, "进专注页自动放音乐（可随时关）") {
                             vm.setAutoMusic(it)
                         }
                     }
