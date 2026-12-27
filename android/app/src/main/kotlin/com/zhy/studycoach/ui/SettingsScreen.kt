@@ -31,7 +31,11 @@ import com.zhy.studycoach.data.Store
  * 每项改动都立刻落本地（settings 表）并同步云端 /api/settings。
  */
 @Composable
-fun SettingsScreen(vm: AppVm) {
+fun SettingsScreen(
+    vm: AppVm,
+    section: String? = null,
+    onSection: (String?) -> Unit = {},
+) {
     @Suppress("UNUSED_VARIABLE") val bump = vm.version
     val s = vm.settings
 
@@ -61,196 +65,185 @@ fun SettingsScreen(vm: AppVm) {
                 modifier = Modifier.padding(bottom = 4.dp),
             )
         }
-        /* ============ 账户 ============ */
-        SectionTitle("账户")
-        SettingsCard {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Avatar(
-                    name = vm.nickname,
-                    size = 44.dp,
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "昵称",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    OutlinedTextField(
-                        value = nickname,
-                        onValueChange = { nickname = it.take(16) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        textStyle = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                TextButton(
-                    onClick = { vm.setName(nickname.trim()) },
-                    enabled = nickname.trim().isNotEmpty() && nickname.trim() != vm.nickname,
-                ) { Text("保存", fontSize = 14.sp) }
-            }
-            Divider()
-            SettingsRow("账户信息", tail = vm.profile?.let { it.phone.ifBlank { it.code } } ?: "查看") {}
-            Divider()
-            SettingsRow("退出登录", tint = MaterialTheme.colorScheme.error) {
-                vm.logout()
-            }
-        }
 
-        /* ============ 学习偏好 ============ */
-        SectionTitle("学习偏好")
-        SettingsCard {
-            SettingsRow(
-                "每日学习目标",
-                tail = "${s.dailyBudget} 小时",
-                onClick = { budgetDialog = true },
-            )
-            Divider()
-            SettingsRow(
-                "学习提醒",
-                tail = s.remindTime,
-                onClick = { remindDialog = true },
-            )
-            Divider()
-            SettingsRow(
-                "专注时长",
-                tail = "${s.focusMinutes} 分钟",
-                onClick = { focusDialog = true },
-            )
-            Divider()
-            SettingsRow(
-                "休息时长",
-                tail = "${s.breakMinutes} 分钟",
-                onClick = {
-                    // 简单循环：5 → 10 → 15 → 5
-                    val next = when (s.breakMinutes) { 5 -> 10; 10 -> 15; else -> 5 }
-                    vm.updateSettings { it.copy(breakMinutes = next) }
-                },
-            )
-        }
-
-        /* ============ 卷卷 ============ */
-        SectionTitle("卷卷")
-        SettingsCard {
-            SwitchRow("主动提醒", s.petProactive, "学得久了、该开始了会提醒你") {
-                vm.updateSettings { s -> s.copy(petProactive = it) }
+        if (section == null) {
+            // ===== 设置首页：每个功能一个入口 =====
+            SettingsCard {
+                SettingsRow("账户", tail = vm.nickname, onClick = { onSection("account") })
+                Divider()
+                SettingsRow("学习偏好", tail = "每天 ${s.dailyBudget} 小时", onClick = { onSection("study") })
+                Divider()
+                SettingsRow("卷卷", tail = if (s.petProactive) "主动提醒" else "提醒关", onClick = { onSection("pet") })
+                Divider()
+                SettingsRow("外观", tail = themeLabel(s.theme), onClick = { onSection("appearance") })
+                Divider()
+                SettingsRow("隐私", tail = "搭子可见范围", onClick = { onSection("privacy") })
+                Divider()
+                SettingsRow("数据管理", tail = "导出 / 同步", onClick = { onSection("data") })
+                Divider()
+                SettingsRow("关于", tail = "v${appVersionName()}", onClick = { onSection("about") })
             }
-            Divider()
-            SettingsRow(
-                "免打扰时段",
-                tail = "%02d:00 - %02d:00".format(s.petQuietStart, s.petQuietEnd),
-                onClick = { quietDialog = true },
-            )
-            Divider()
-            SwitchRow("悬浮显示", s.petFloat, "在首页、搭子页等显示；设置页和专注页会自动收起") {
-                vm.updateSettings { s -> s.copy(petFloat = it) }
-            }
-            Divider()
-            SwitchRow("AI 记忆", s.petMemory, "让我记住你的学习习惯") {
-                vm.updateSettings { s -> s.copy(petMemory = it) }
-            }
-            Divider()
-            SettingsRow("查看 AI 记忆", tail = "看看卷卷记住了什么") {
-                vm.loadMemories()
-                memoryDialog = true
-            }
-            Divider()
-            SettingsRow("清空 AI 记忆", tint = MaterialTheme.colorScheme.error) {
-                vm.forgetAllMemory()
-            }
-        }
-
-        /* ============ 外观 ============ */
-        SectionTitle("外观")
-        SettingsCard {
-            Row(
-                Modifier.fillMaxWidth().padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("主题", fontSize = 15.sp, modifier = Modifier.weight(1f))
-                SegmentedTheme(
-                    current = s.theme,
-                    onPick = { vm.updateSettings { s -> s.copy(theme = it) } },
-                )
-            }
-        }
-
-        /* ============ 隐私 ============ */
-        SectionTitle("隐私")
-        SettingsCard {
-            SwitchRow("搭子能看到我的学习状态", s.showStatus, "是否在学、今天做了几项") {
-                vm.updateSettings { s -> s.copy(showStatus = it) }
-            }
-            Divider()
-            SwitchRow("搭子能看到学习时长", s.showHours, "今天学了多久") {
-                vm.updateSettings { s -> s.copy(showHours = it) }
-            }
-            Divider()
-            SwitchRow("搭子能看到我刚完成的任务", s.showTask, "具体任务内容（默认关）") {
-                vm.updateSettings { s -> s.copy(showTask = it) }
-            }
-        }
-
-        /* ============ 数据管理 ============ */
-        SectionTitle("数据管理")
-        SettingsCard {
-            SettingsRow(
-                "同步状态",
-                tail = vm.lastSync?.let {
-                    if (it.ok) {
-                        val some = it.plansAdded > 0 || it.plansUpdated > 0 || it.plansRemoved > 0
-                        if (some) "已同步" else "已是最新"
-                    } else "同步失败"
-                } ?: "还没同步",
-            ) {
-                vm.syncAll()
-            }
-            Divider()
-            SettingsRow("学习记录导出", tail = if (vm.exportBusy) "导出中…" else "JSON") {
-                vm.exportData { path -> exportToast = "已导出到 $path" }
-            }
-        }
-        vm.exportResult?.let { r ->
+            Spacer(Modifier.height(8.dp))
             Text(
-                r,
+                "点进去可以修改具体选项",
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
             )
-        }
+        } else {
+            // ===== 二级页：只显示这一组 =====
+            when (section) {
+                "account" -> {
+                    SettingsCard {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Avatar(name = vm.nickname, size = 44.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("昵称", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                OutlinedTextField(
+                                    value = nickname,
+                                    onValueChange = { nickname = it.take(16) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                    textStyle = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            TextButton(
+                                onClick = { vm.setName(nickname.trim()) },
+                                enabled = nickname.trim().isNotEmpty() && nickname.trim() != vm.nickname,
+                            ) { Text("保存", fontSize = 14.sp) }
+                        }
+                        Divider()
+                        SettingsRow("账户信息", tail = vm.profile?.let { it.phone.ifBlank { it.code } } ?: "查看") {}
+                        Divider()
+                        SettingsRow("退出登录", tint = MaterialTheme.colorScheme.error) { vm.logout() }
+                    }
+                }
 
-        /* ============ 关于 ============ */
-        SectionTitle("关于")
-        SettingsCard {
-            SettingsRow("版本", tail = "v${appVersionName()}") {}
-            Divider()
-            SettingsRow("问题反馈", tail = "联系开发者") {
-                // 这里只放一个占位，后续可以接邮件/链接
+                "study" -> {
+                    SettingsCard {
+                        SettingsRow("每日学习目标", tail = "${s.dailyBudget} 小时", onClick = { budgetDialog = true })
+                        Divider()
+                        SettingsRow("学习提醒", tail = s.remindTime, onClick = { remindDialog = true })
+                        Divider()
+                        SettingsRow("专注时长", tail = "${s.focusMinutes} 分钟", onClick = { focusDialog = true })
+                        Divider()
+                        SettingsRow("休息时长", tail = "${s.breakMinutes} 分钟", onClick = {
+                            val next = when (s.breakMinutes) { 5 -> 10; 10 -> 15; else -> 5 }
+                            vm.updateSettings { it.copy(breakMinutes = next) }
+                        })
+                    }
+                }
+
+                "pet" -> {
+                    SettingsCard {
+                        SwitchRow("主动提醒", s.petProactive, "学得久了、该开始了会提醒你") {
+                            vm.updateSettings { s -> s.copy(petProactive = it) }
+                        }
+                        Divider()
+                        SettingsRow("免打扰时段", tail = "%02d:00 - %02d:00".format(s.petQuietStart, s.petQuietEnd), onClick = { quietDialog = true })
+                        Divider()
+                        SwitchRow("悬浮显示", s.petFloat, "在首页、搭子页等显示；设置页和专注页会自动收起") {
+                            vm.updateSettings { s -> s.copy(petFloat = it) }
+                        }
+                        Divider()
+                        SwitchRow("AI 记忆", s.petMemory, "让我记住你的学习习惯") {
+                            vm.updateSettings { s -> s.copy(petMemory = it) }
+                        }
+                        Divider()
+                        SettingsRow("查看 AI 记忆", tail = "看看卷卷记住了什么") {
+                            vm.loadMemories(); memoryDialog = true
+                        }
+                        Divider()
+                        SettingsRow("清空 AI 记忆", tint = MaterialTheme.colorScheme.error) { vm.forgetAllMemory() }
+                    }
+                }
+
+                "appearance" -> {
+                    SettingsCard {
+                        Row(
+                            Modifier.fillMaxWidth().padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("主题", fontSize = 15.sp, modifier = Modifier.weight(1f))
+                            SegmentedTheme(
+                                current = s.theme,
+                                onPick = { vm.updateSettings { s -> s.copy(theme = it) } },
+                            )
+                        }
+                    }
+                }
+
+                "privacy" -> {
+                    SettingsCard {
+                        SwitchRow("搭子能看到我的学习状态", s.showStatus, "是否在学、今天做了几项") {
+                            vm.updateSettings { s -> s.copy(showStatus = it) }
+                        }
+                        Divider()
+                        SwitchRow("搭子能看到学习时长", s.showHours, "今天学了多久") {
+                            vm.updateSettings { s -> s.copy(showHours = it) }
+                        }
+                        Divider()
+                        SwitchRow("搭子能看到我刚完成的任务", s.showTask, "具体任务内容（默认关）") {
+                            vm.updateSettings { s -> s.copy(showTask = it) }
+                        }
+                    }
+                }
+
+                "data" -> {
+                    SettingsCard {
+                        SettingsRow(
+                            "同步状态",
+                            tail = vm.lastSync?.let {
+                                if (it.ok) {
+                                    val some = it.plansAdded > 0 || it.plansUpdated > 0 || it.plansRemoved > 0
+                                    if (some) "已同步" else "已是最新"
+                                } else "同步失败"
+                            } ?: "还没同步",
+                        ) { vm.syncAll() }
+                        Divider()
+                        SettingsRow("学习记录导出", tail = if (vm.exportBusy) "导出中…" else "JSON") {
+                            vm.exportData { path -> exportToast = "已导出到 $path" }
+                        }
+                    }
+                    vm.exportResult?.let { r ->
+                        Text(
+                            r,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+
+                "about" -> {
+                    SettingsCard {
+                        SettingsRow("版本", tail = "v${appVersionName()}") {}
+                        Divider()
+                        SettingsRow("问题反馈", tail = "联系开发者") {}
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "学习教练 · 数据存在手机本地，同步到云端后可跨设备使用",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                    )
+                }
             }
         }
-
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "学习教练 · 数据存在手机本地，同步到云端后可跨设备使用",
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-        )
         Spacer(Modifier.height(24.dp))
     }
 
     /* ---------- 弹窗 ---------- */
     if (memoryDialog) {
-        MemoryDialog(
-            vm = vm,
-            onDismiss = { memoryDialog = false },
-        )
+        MemoryDialog(vm = vm, onDismiss = { memoryDialog = false })
     }
-        if (quietDialog) {
+    if (quietDialog) {
         QuietDialog(
             start = s.petQuietStart,
             end = s.petQuietEnd,
@@ -274,30 +267,28 @@ fun SettingsScreen(vm: AppVm) {
     }
     if (focusDialog) {
         NumberDialog(
-            title = "专注时长",
-            unit = "分钟",
-            current = s.focusMinutes,
+            title = "专注时长", unit = "分钟", current = s.focusMinutes,
             min = 5, max = 180, step = 5,
             onDismiss = { focusDialog = false },
-            onConfirm = { v ->
-                vm.updateSettings { it.copy(focusMinutes = v) }
-                focusDialog = false
-            },
+            onConfirm = { v -> vm.updateSettings { it.copy(focusMinutes = v) }; focusDialog = false },
         )
     }
     if (budgetDialog) {
         NumberDialog(
-            title = "每日学习目标",
-            unit = "小时",
+            title = "每日学习目标", unit = "小时",
             current = s.dailyBudget.toInt().coerceAtLeast(1),
             min = 1, max = 16, step = 1,
             onDismiss = { budgetDialog = false },
-            onConfirm = { v ->
-                vm.updateSettings { it.copy(dailyBudget = v.toDouble()) }
-                budgetDialog = false
-            },
+            onConfirm = { v -> vm.updateSettings { it.copy(dailyBudget = v.toDouble()) }; budgetDialog = false },
         )
     }
+}
+
+/** 主题枚举 → 中文标签（设置首页摘要用） */
+private fun themeLabel(key: String): String = when (key) {
+    "dark" -> "深色"
+    "light" -> "浅色"
+    else -> "跟随系统"
 }
 
 /* ---------------- 小组件 ---------------- */

@@ -66,8 +66,6 @@ export default function PetSettings({ initial, memory }) {
 
   return (
     <>
-      <p className="setting-label">卷卷</p>
-
       <label className="privacy-row">
         <span>
           <span className="privacy-title">主动提醒</span>

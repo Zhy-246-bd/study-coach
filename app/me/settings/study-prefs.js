@@ -40,8 +40,6 @@ export default function StudyPrefs({ initial }) {
 
   return (
     <>
-      <p className="setting-label">学习偏好</p>
-
       <label className="privacy-row">
         <span>
           <span className="privacy-title">每日学习目标</span>

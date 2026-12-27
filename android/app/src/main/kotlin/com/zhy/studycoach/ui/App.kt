@@ -82,6 +82,8 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
 
         // 「我的」页内部的二级页面
         var mePage by remember { mutableStateOf(MePage.Root) }
+        // 设置页内部的二级分组（null = 设置首页）
+        var settingsSection by remember { mutableStateOf<String?>(null) }
 
         // 当前正在聊天的搭子
         var chatWith by remember { mutableStateOf<com.zhy.studycoach.data.Buddy?>(null) }
@@ -94,8 +96,13 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
             detailPlan = null
         }
 
+        // 设置二级页时，返回键先回设置首页
+        BackHandler(enabled = mePage == MePage.Settings && settingsSection != null) {
+            settingsSection = null
+        }
+
         // 二级页面时，返回键先回到「我的」主页
-        BackHandler(enabled = mePage != MePage.Root) {
+        BackHandler(enabled = mePage != MePage.Root && settingsSection == null) {
             mePage = MePage.Root
         }
 
@@ -250,8 +257,27 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
                         MePage.Stats -> SubPageScaffold("学习数据", onBack = { mePage = MePage.Root }) {
                             StatsScreen(vm)
                         }
-                        MePage.Settings -> SubPageScaffold("设置", onBack = { mePage = MePage.Root }) {
-                            SettingsScreen(vm)
+                        MePage.Settings -> SubPageScaffold(
+                            title = when (settingsSection) {
+                                "account" -> "账户"
+                                "study" -> "学习偏好"
+                                "pet" -> "卷卷"
+                                "appearance" -> "外观"
+                                "privacy" -> "隐私"
+                                "data" -> "数据管理"
+                                "about" -> "关于"
+                                else -> "设置"
+                            },
+                            onBack = {
+                                if (settingsSection != null) settingsSection = null
+                                else mePage = MePage.Root
+                            },
+                        ) {
+                            SettingsScreen(
+                                vm = vm,
+                                section = settingsSection,
+                                onSection = { settingsSection = it },
+                            )
                         }
                     }
                 }
