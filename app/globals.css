@@ -1069,7 +1069,7 @@ a.link-btn:hover { background: #27604f; }
   transition: width 0.4s ease;
 }
 
-.ts-text { margin: 10px 0 0; font-size: 12.5px; color: var(--ink-2, var(--muted)); }
+.ts-text { margin: 12px 0 0; font-size: 12.5px; color: var(--ink-2, var(--muted)); }
 .today-status.ok .ts-text { color: var(--accent); }
 /* ---------- 今日任务行里的计划链接 ---------- */
 
@@ -5772,3 +5772,23 @@ button.primary {
 
 
 
+
+
+/* 紧凑的一键开始（进度条下方，取代原来的大卡片） */
+.ts-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--accent-ink);
+  font-size: 12px;
+  text-decoration: none;
+}
+.ts-start:hover { background: var(--accent); color: #fff; }
+
+
+/* 搭子标题行右侧的两个小按钮（发动态 + 加搭子） */
+.conv-head-acts { display: inline-flex; gap: 6px; align-items: center; }

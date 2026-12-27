@@ -193,6 +193,18 @@ export default function TodayBoard({
   // 时长会超出计划（做得比预计久），进度条满了但任务没做完会让人困惑
   const overPlan = target > 0 && actual > target * 1.05;
 
+  // 下一项：还没完成的第一项（用于「开始下一项」快捷入口）
+  const nextTask = (() => {
+    for (const g of groups) {
+      for (const t of g.tasks || []) {
+        if (t.status !== 'done') {
+          return { planId: g.planId, planTitle: g.planTitle, ...t };
+        }
+      }
+    }
+    return null;
+  })();
+
   const overBudget = Boolean(stats?.overBudget);
   const budgetMinutes = Number(stats?.budgetMinutes) || 0;
   const planCount = Number(stats?.planCount) || 0;
@@ -223,6 +235,11 @@ export default function TodayBoard({
               ? `${doneCount === total ? '全做完了' : `做了 ${doneCount} 项，还剩 ${total - doneCount} 项`}`
               : '还没开始，先挑一项做'}
           </p>
+          {nextTask && (
+            <Link className="ts-start" href={`/focus?planId=${encodeURIComponent(nextTask.planId)}&index=${nextTask.index}`}>
+              ▶ 开始「{nextTask.content.length > 18 ? nextTask.content.slice(0, 18) + '…' : nextTask.content}」
+            </Link>
+          )}
         </div>
       )}
 

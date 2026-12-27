@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { requestJSON } from '@/lib/fetcher';
 import Avatar from '@/app/components/avatar';
 
@@ -43,6 +43,8 @@ function WeekStrip({ week }) {
 
 export default function BuddyClient({ initial: init, myCode }) {
   const [data, setData] = useState(init);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
@@ -178,9 +180,18 @@ export default function BuddyClient({ initial: init, myCode }) {
       <div className="card inbox-block">
         <div className="conv-head">
           <p className="setting-label" style={{ margin: 0 }}>我的搭子</p>
-          <button className="add-btn" type="button" onClick={() => setAdding((v) => !v)}>
-            {adding ? '收起' : '+ 加搭子'}
-          </button>
+          <span className="conv-head-acts">
+            <button
+              type="button"
+              className="add-btn"
+              onClick={() => window.dispatchEvent(new Event('moments:compose'))}
+            >
+              + 发动态
+            </button>
+            <button className="add-btn" type="button" onClick={() => setAdding((v) => !v)}>
+              {adding ? '收起' : '+ 加搭子'}
+            </button>
+          </span>
         </div>
 
         {adding && (
@@ -263,7 +274,7 @@ export default function BuddyClient({ initial: init, myCode }) {
                       {b.lastTask && <p className="buddy-recent">刚完成：{b.lastTask}</p>}
 
                       {b.lastAt && (
-                        <p className="buddy-when">最近一次打卡 {timeAgo(b.lastAt)}</p>
+                        <p className="buddy-when">最近一次打卡 {mounted ? timeAgo(b.lastAt) : ''}</p>
                       )}
                     </div>
                   </Link>

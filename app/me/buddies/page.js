@@ -58,8 +58,7 @@ export default async function BuddiesPage() {
     <div className="wrap">
       <header className="page-head">
         <div>
-          <Link className="back" href="/me">← 我的</Link>
-          <h1 className="page-title" style={{ marginTop: 8 }}>学习搭子</h1>
+          <h1 className="page-title">学习搭子</h1>
         </div>
       </header>
 
@@ -86,13 +85,10 @@ export default async function BuddiesPage() {
           }))}
       />
 
-      <div className="card moments-card">
-
-        <MomentsClient
-          me={{ id: user.id, avatar: me?.avatar || '', moments: mine }}
-          buddies={buddyMoments}
-        />
-      </div>
+      <MomentsClient
+        me={{ id: user.id, avatar: me?.avatar || '', moments: mine }}
+        buddies={buddyMoments}
+      />
 
       <BuddyClient initial={{ conversations, incoming }} myCode={code} />
     </div>

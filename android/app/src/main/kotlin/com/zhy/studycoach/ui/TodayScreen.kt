@@ -64,6 +64,17 @@ fun TodayScreen(
     // 今日实际投入（统一口径：任务实耗 + 自由自习）
     val actualMinutes = remember(bump, total) { vm.todayMinutes() }
 
+    // 下一项：还没完成的第一项（用于紧凑的「开始下一项」入口）
+    val nextTask = allTasks
+        .filter { (g, t) -> g.marks["$today#" + t.index] != "done" }
+        .sortedWith(
+            compareBy(
+                { (_, t) -> when (t.priority) { "high" -> 0; "normal" -> 1; else -> 2 } },
+                { (_, t) -> t.hours },
+            )
+        )
+        .firstOrNull()
+
 
 
     val budgetHours = vm.store.getSetting("daily_budget", "3").toDoubleOrNull() ?: 3.0
@@ -187,6 +198,30 @@ fun TodayScreen(
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+
+                    nextTask?.let { (g, nt) ->
+                        if (remaining > 0) {
+                            val short = nt.content.take(18) + if (nt.content.length > 18) "…" else ""
+                            Row(
+                                Modifier
+                                    .padding(top = 10.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                                    .clickable { onStartFocus(nt, g.title) }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("▶ ", fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                Text(
+                                    "开始「" + short + "」",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
 
                     if (overBudget) {
                         Spacer(Modifier.height(10.dp))

@@ -264,6 +264,12 @@ function Viewer({ person, onClose, onDelete, isSelf }) {
 export default function MomentsClient({ me, buddies }) {
   const [mine, setMine] = useState(me.moments || []);
   const [composing, setComposing] = useState(false);
+  useEffect(() => {
+    const onCompose = () => setComposing(true);
+    window.addEventListener('moments:compose', onCompose);
+    return () => window.removeEventListener('moments:compose', onCompose);
+  }, []);
+
   const [watching, setWatching] = useState(null);
   const [error, setError] = useState('');
 
@@ -294,9 +300,12 @@ export default function MomentsClient({ me, buddies }) {
 
   const noOne = people.length === 1 && mine.length === 0;
 
+  const hasAny = mine.length > 0 || people.length > 1;
+
   return (
     <>
-      <div className="moments-block">
+      {hasAny && (
+      <div className="card moments-card"><div className="moments-block">
         <div className="moments-row">
           {/* 我自己：没发过就显示一个"+" */}
           {mine.length > 0 ? (
@@ -318,6 +327,8 @@ export default function MomentsClient({ me, buddies }) {
           {/* 搭子的动态不在顶部重复展示头像（列表里已有），点下面的「动态」看 */}
         </div>
       </div>
+      </div>
+      )}
 
       {mine.length > 0 && (
         <button type="button" className="moments-more" onClick={() => setComposing(true)}>
