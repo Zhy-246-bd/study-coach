@@ -152,3 +152,18 @@ netlify deploy --build --prod
 - 任务粒度最小 0.5 小时，"每天 20 分钟"排不出来
 - 扫一扫依赖浏览器 `BarcodeDetector`，微信内置浏览器不支持
 - 周报的"下周调整"目前是建议文案，还没有自动应用
+
+
+---
+
+## 提交物（课程交付）
+
+见 `docs/交付/`：
+
+| 提交物 | 文件 |
+|---|---|
+| 作品说明文档 | `docs/交付/作品说明文档.docx`（含 9 张界面截图，1.4MB） / `docs/交付/作品说明文档.md` |
+| AI 使用说明 | `docs/交付/AI使用说明.docx` / `docs/交付/AI使用说明.md` |
+| 安装包 | `android/app/build/outputs/apk/debug/app-debug.apk`（74MB） |
+| 源码 | https://github.com/Zhy-246-bd/study-coach （63 次提交，9 轮迭代） |
+| 演示视频 | 本人录制，见提交包 |
