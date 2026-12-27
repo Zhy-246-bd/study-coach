@@ -50,7 +50,7 @@ export default async function SettingsPage() {
     {
       href: '/me/settings/data',
       title: '数据管理',
-      value: '导出学习记录',
+      value: '学习报告 / 导出',
     },
     {
       href: '/me/settings/about',

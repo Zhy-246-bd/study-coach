@@ -17,7 +17,7 @@ const SECTIONS = {
   study: { title: '学习偏好', desc: '学习目标、提醒、专注与休息时长' },
   pet: { title: '卷卷', desc: '主动提醒、免打扰、悬浮显示与 AI 记忆' },
   privacy: { title: '隐私', desc: '搭子能看到你哪些内容' },
-  data: { title: '数据管理', desc: '导出学习记录' },
+  data: { title: '数据管理', desc: '学习报告与数据导出' },
   about: { title: '关于', desc: '版本与说明' },
 };
 
@@ -93,9 +93,13 @@ export default async function SettingsSectionPage({ params }) {
         {section === 'data' && (
           <>
             <p className="setting-note">
-              学习记录导出：把计划、打卡、自习记录、设置和记忆导出成 JSON。
+              学习报告：把学习时长、日历热力图、最近 14 天柱状图、各计划完成度和卷卷记忆汇总成一页，可打印成 PDF。
             </p>
-            <a className="btn-ghost" href="/api/me/export" download>导出学习记录（JSON）</a>
+            <a className="btn-ghost" href="/api/me/report" target="_blank" rel="noreferrer">查看学习报告（HTML）</a>
+            <p className="setting-note" style={{ marginTop: 16 }}>
+              原始数据导出（JSON）：给程序用的完整学习记录，包含计划、打卡、自习记录、设置和记忆。
+            </p>
+            <a className="btn-ghost" href="/api/me/export" download>导出原始数据（JSON）</a>
           </>
         )}
 
