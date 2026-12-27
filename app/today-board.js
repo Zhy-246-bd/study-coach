@@ -225,8 +225,8 @@ export default function TodayBoard({
             {doneCount === total
               ? '全做完了'
               : doneCount > 0
-                ? `还剩 ${total - doneCount} 项 · 做了 ${doneCount} 项`
-                : `还剩 ${total} 项，先挑一项做`}
+                ? `还剩 ${total - doneCount} 项`
+                : '先挑一项做'}
           </p>
           
         </div>

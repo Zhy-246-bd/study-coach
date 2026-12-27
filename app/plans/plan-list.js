@@ -162,7 +162,7 @@ export default function PlanList({ plans }) {
         </div>
       ) : (
         <div className="list-tools">
-          <span className="list-hint">长按计划可以多选</span>
+          <span className="list-hint" aria-hidden="true"></span>
           <button
             type="button"
             className="list-multi-btn"
@@ -180,15 +180,14 @@ export default function PlanList({ plans }) {
         const foldable = g.st === 'ended';
         return (
         <li key={g.st} className="plan-group">
-          <p className="plan-group-title">
-            {foldable ? (
-              <button type="button" className="group-toggle" onClick={() => toggleGroup(g.st)} aria-expanded={!isCollapsed}>
-                {g.label} · {g.list.length} <span className="group-caret">{isCollapsed ? '▸' : '▾'}</span>
-              </button>
-            ) : (
-              <>{g.label} · {g.list.length}</>
-            )}
-          </p>
+          {foldable ? (
+            <button type="button" className="plan-group-title group-toggle-row" onClick={() => toggleGroup(g.st)} aria-expanded={!isCollapsed}>
+              <span>{g.label} · {g.list.length}</span>
+              <span className="group-caret">{isCollapsed ? '▸' : '▾'}</span>
+            </button>
+          ) : (
+            <p className="plan-group-title">{g.label} · {g.list.length}</p>
+          )}
           {!isCollapsed && (
           <ul className="plan-list">
             {g.list.map((p) => {

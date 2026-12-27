@@ -1069,7 +1069,7 @@ a.link-btn:hover { background: #27604f; }
   transition: width 0.4s ease;
 }
 
-.ts-text { margin: 12px 0 0; font-size: 12.5px; color: var(--ink-2, var(--muted)); }
+.ts-text { margin: 14px 0 0; font-size: 12.5px; color: var(--ink-2, var(--muted)); }
 .today-status.ok .ts-text { color: var(--accent); }
 /* ---------- 今日任务行里的计划链接 ---------- */
 
@@ -2319,12 +2319,15 @@ a.buddy-btn { text-decoration: none; display: inline-flex; align-items: center; 
   position: absolute;
   top: 10px;
   right: 2px;
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--soft);
   color: var(--ink);
   text-decoration: none;
+  white-space: nowrap;
 }
 
 /* 学习号旁边的二维码图标 */
@@ -2807,7 +2810,6 @@ button.primary {
 .setting-row:last-child { border-bottom: none; }
 
 /* 进度条 */
-.today-status,
 .progress {
   background: var(--soft);
   border-radius: 999px;
@@ -5674,7 +5676,7 @@ button.primary {
 .profile-stats-card { padding: 14px; }
 .ps-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .ps-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.ps-cell b { font-size: 19px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ps-cell b { font-size: 16px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ps-cell span { font-size: 11px; color: var(--muted); }
 .ps-cal { display: flex; gap: 3px; margin-top: 6px; overflow-x: auto; }
 .ps-col { display: flex; flex-direction: column; gap: 3px; }
@@ -5807,7 +5809,7 @@ button.primary {
 
   /* 卷卷缩小一点、靠近 tab 栏，同时给日历底部留出滚动空间，
      避免它盖住日期 */
-  .pet-widget { width: 64px !important; height: 64px !important; bottom: calc(64px + env(safe-area-inset-bottom)); }
+  .pet-widget { width: 64px !important; height: 64px !important; bottom: calc(104px + env(safe-area-inset-bottom)); }
   .cal { margin-bottom: 120px; }
 }
 
@@ -6041,3 +6043,31 @@ button.primary {
 /* 扫一扫带文字 */
 .hero-scan { display: inline-flex; align-items: center; gap: 4px; }
 .hero-scan-label { font-size: 11.5px; }
+
+
+/* 计划分组标题：整行可点 + 箭头醒目（仅可折叠的组，比如已结束） */
+.plan-group-title.group-toggle-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+  margin: 4px 0 2px;
+  padding: 6px 4px;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+}
+.plan-group-title.group-toggle-row:hover { background: var(--soft); }
+.plan-group-title.group-toggle-row .group-caret {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-2, #5d665d);
+}

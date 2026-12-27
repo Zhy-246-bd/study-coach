@@ -42,7 +42,7 @@ export default async function ProfileStats({ userId }) {
         </div>
         <div className="ps-cell">
           <span className="ps-label">完成任务</span>
-          <b>{done}/{total} 项</b>
+          <b>{done}/{total}</b>
         </div>
         <div className="ps-cell">
           <span className="ps-label">连续学习</span>
