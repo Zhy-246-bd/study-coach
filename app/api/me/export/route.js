@@ -23,7 +23,7 @@ export async function GET() {
     const [plans, checkins, sessions, settings, memories, stats] = await Promise.all([
       all('SELECT id, title, plan, created_at, archived_at FROM goals WHERE user_id = ? ORDER BY created_at', [user.id]).catch(() => []),
       all(
-        `SELECT c.date, c.task_index, c.status, c.actual_hours, c.real_hours, c.note
+        `SELECT c.date, c.task_index, c.status, c.actual_hours, c.real_hours
          FROM checkins c JOIN goals g ON g.id = c.goal_id
          WHERE g.user_id = ? ORDER BY c.date`,
         [user.id],
