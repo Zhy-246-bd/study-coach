@@ -379,7 +379,14 @@ export async function POST(request) {
       autoApply = false;
 
       // 选目标计划：优先用户点名的那份（只在进行中的计划里找）
-      const named = action.plan
+      // limit_today / reschedule 如果用户根本没提计划名，AI 往往会自己挑一份；
+      // 这时用下面的"今天还有未完成任务"来选，避免挑到已做完的计划
+      const planMentioned =
+        (action.plan && message.includes(action.plan)) ||
+        livePlans.some((p) => p.title && message.includes(p.title));
+      const allowAiPlan =
+        !['limit_today', 'reschedule'].includes(action.type) || planMentioned;
+      const named = action.plan && allowAiPlan
         ? stillRunning.find((p) => p.title.includes(action.plan) || action.plan.includes(p.title))
         : null;
       const withToday = livePlans.filter((p) =>
