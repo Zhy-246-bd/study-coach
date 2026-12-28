@@ -171,6 +171,20 @@ fun LoginScreen(vm: AppVm) {
                 fontSize = 13.sp,
             )
         }
+
+        // 版本号：装没装上新包一眼可见
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val ver = remember {
+            runCatching {
+                ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "?"
+            }.getOrDefault("?")
+        }
+        Text(
+            "v$ver · 学习教练",
+            color = inkSoft,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(top = 16.dp),
+        )
     }
     }
 }

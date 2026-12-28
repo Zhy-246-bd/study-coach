@@ -11,8 +11,8 @@ android {
     applicationId = "com.zhy.studycoach"
     minSdk = 24
     targetSdk = 36
-    versionCode = 2
-    versionName = "1.1"
+    versionCode = 3
+    versionName = "1.2"
   }
 
   buildTypes {
@@ -99,16 +99,6 @@ dependencies {
   implementation(libs.androidx.navigation3.ui)
   implementation(libs.androidx.navigation3.runtime)
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
-
-  // 二维码：生成（我的二维码）+ 扫描（加搭子）
-  implementation(libs.zxing)
-  implementation(libs.camerax)
-  implementation(libs.camerax.lifecycle)
-  implementation(libs.camerax.view)
-  implementation(libs.mlkit.barcode)
-
-  // 3D 展示卷卷形象
-  implementation(libs.sceneview)
 
   // java.time 在 Android 7（API 24）上的脱糖支持
   coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
