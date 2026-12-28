@@ -1,7 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { postJSON } from '@/lib/fetcher';
+
+const PREVIEW_TYPES = ['reschedule', 'trim_hours', 'limit_today', 'mastered', 'skip_task', 'set_deadline'];
 
 const SUGGEST = [
   '任务太多了，轻松一点',
@@ -11,12 +14,14 @@ const SUGGEST = [
 ];
 
 export default function ChatClient() {
+  const router = useRouter();
   const [messages, setMessages] = useState([
     { role: 'pet', text: '我在。有事直接说，改完你能撤销。想加计划的话，把情况跟我说清楚就行，也可以直接发课件给我。' },
   ]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState(null);
+  const [pendingPreview, setPendingPreview] = useState(null);
   const [undo, setUndo] = useState(null);
   const [planDraft, setPlanDraft] = useState(null);
   const [missing, setMissing] = useState([]);
@@ -26,7 +31,7 @@ export default function ChatClient() {
 
   useEffect(() => {
     boxRef.current?.scrollTo({ top: boxRef.current.scrollHeight, behavior: 'smooth' });
-  }, [messages, pending, undo]);
+  }, [messages, pending, pendingPreview, undo]);
 
   function buildHistory() {
     return messages
@@ -49,6 +54,7 @@ export default function ChatClient() {
     setInput('');
     setBusy(true);
     setPending(null);
+    setPendingPreview(null);
     setUndo(null);
     const history = buildHistory();
     setMessages((m) => [...m, { role: 'user', text: msg }]);
@@ -62,6 +68,7 @@ export default function ChatClient() {
       });
       applyResponse(res);
       setMessages((m) => [...m, { role: 'pet', text: res.reply }]);
+      if (res.settingsChanged) router.refresh();
 
       // 调整任务量：直接生效，给撤销
       if (res.autoApply && res.action?.type === 'set_daily_hours') {
@@ -71,6 +78,9 @@ export default function ChatClient() {
         });
         setMessages((m) => [...m, { role: 'pet', text: r.message }]);
         setUndo({ planId: res.target?.id, summary: res.summary, perf: res.perf });
+        router.refresh();
+      } else if (res.preview && res.action && PREVIEW_TYPES.includes(res.action.type)) {
+        setPendingPreview(res);
       } else if (res.summary) {
         setPending(res);
       }
@@ -89,6 +99,7 @@ export default function ChatClient() {
     setBusy(true);
     setUploading(true);
     setPending(null);
+    setPendingPreview(null);
     setUndo(null);
     setMessages((m) => [...m, { role: 'user', text: `+ ${files.map((f) => f.name).join('、')}` }]);
 
@@ -119,7 +130,11 @@ export default function ChatClient() {
       });
       applyResponse(r);
       setMessages((m) => [...m, { role: 'pet', text: r.reply }]);
-      if (r.summary) setPending(r);
+      if (r.preview && r.action && PREVIEW_TYPES.includes(r.action.type)) {
+        setPendingPreview(r);
+      } else if (r.summary) {
+        setPending(r);
+      }
     } catch (err) {
       setMessages((m) => [...m, { role: 'pet', text: err.message || '课件没读出来' }]);
     } finally {
@@ -144,6 +159,7 @@ export default function ChatClient() {
         setMissing([]);
       }
       setPending(null);
+      router.refresh();
     } catch (err) {
       setMessages((m) => [...m, { role: 'pet', text: err.message }]);
     } finally {
@@ -159,13 +175,56 @@ export default function ChatClient() {
     setPending(null);
   }
 
+  /** 确认计划调整预览（重排/减负/压今天/跳过/改截止） */
+  async function applyPreview() {
+    const res = pendingPreview;
+    if (!res || busy) return;
+    setBusy(true);
+    try {
+      const planId = res.preview?.planId || res.target?.id;
+      const r = await postJSON('/api/pet/plan', {
+        mode: 'apply',
+        type: res.action?.type,
+        planId,
+        summary: res.summary || '',
+        preview: res.preview,
+      });
+      setMessages((m) => [
+        ...m,
+        { role: 'pet', text: r.summary ? `改好了：${r.summary}` : '改好了。' },
+      ]);
+      setUndo({
+        planId,
+        actionId: r.actionId,
+        summary: r.summary || res.summary,
+      });
+      setPendingPreview(null);
+    } catch (err) {
+      setMessages((m) => [...m, { role: 'pet', text: err.message }]);
+    } finally {
+      setBusy(false);
+      router.refresh();
+    }
+  }
+
+  function cancelPreview() {
+    setPendingPreview(null);
+    setMessages((m) => [...m, { role: 'pet', text: '那就不改了。' }]);
+  }
+
   async function doUndo() {
     if (!undo || busy) return;
     setBusy(true);
     try {
-      const r = await postJSON('/api/pet/act', { planId: undo.planId, action: { type: 'undo' } });
-      setMessages((m) => [...m, { role: 'pet', text: r.message }]);
+      if (undo.actionId) {
+        await postJSON('/api/pet/plan', { mode: 'undo', actionId: undo.actionId });
+        setMessages((m) => [...m, { role: 'pet', text: '已经撤销了。' }]);
+      } else {
+        const r = await postJSON('/api/pet/act', { planId: undo.planId, action: { type: 'undo' } });
+        setMessages((m) => [...m, { role: 'pet', text: r.message }]);
+      }
       setUndo(null);
+      router.refresh();
     } catch (err) {
       setMessages((m) => [...m, { role: 'pet', text: err.message }]);
     } finally {
@@ -194,6 +253,29 @@ export default function ChatClient() {
             <div className="action-btns">
               <button className="buddy-btn" type="button" onClick={doUndo} disabled={busy}>
                 {busy ? '撤销中…' : '撤销'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {pendingPreview && (
+          <div className="action-card">
+            <p className="action-title">要这么做吗？</p>
+            <p className="action-text">{pendingPreview.summary}</p>
+            {pendingPreview.preview?.diff?.changedDays > 0 && (
+              <p className="action-text" style={{ color: 'var(--muted)', fontSize: '12.5px' }}>
+                会改动 {pendingPreview.preview.diff.changedDays} 天
+                {Number.isFinite(pendingPreview.preview.diff.hoursAfter)
+                  ? `，每天约 ${pendingPreview.preview.diff.hoursBefore} → ${pendingPreview.preview.diff.hoursAfter} 小时`
+                  : ''}
+              </p>
+            )}
+            <div className="action-btns">
+              <button className="buddy-btn" type="button" onClick={cancelPreview} disabled={busy}>
+                算了
+              </button>
+              <button className="buddy-btn ok" type="button" onClick={applyPreview} disabled={busy}>
+                {busy ? '处理中…' : '确认'}
               </button>
             </div>
           </div>

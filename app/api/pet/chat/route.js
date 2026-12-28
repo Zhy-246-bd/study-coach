@@ -9,7 +9,7 @@ import {
   buildCreateAction,
   draftSummary,
 } from '@/lib/plan-draft';
-import { all } from '@/lib/db';
+import { all, run } from '@/lib/db';
 import { parseDate, fmtDate, addDays } from '@/lib/dates';
 import { buildSensing } from '@/lib/pet-sense';
 import {
@@ -18,6 +18,9 @@ import {
   pushChat,
   remember,
   learnFromSensing,
+  memoryEnabled,
+  getQuiet,
+  setQuiet,
 } from '@/lib/pet-memory';
 import {
   previewReschedule,
@@ -156,6 +159,12 @@ export async function POST(request) {
     let target =
       targetPool.slice().sort((a, b) => (b.plan?.days?.length || 0) - (a.plan?.days?.length || 0))[0] || null;
 
+    // 薄弱点调整：用户点名了哪份计划就按那份重建
+    if (action.type === 'update_weak' && action.plan) {
+      const hit = plans.find((p) => p.title.includes(action.plan) || action.plan.includes(p.title));
+      if (hit) target = hit;
+    }
+
     // 撤销：找"最近一次"被改过的计划（按备份时间排序）
     let undoPlan = null;
     if (action.type === 'undo') {
@@ -214,10 +223,45 @@ export async function POST(request) {
       target = deleteTargets[0] || null;
     }
 
-    const currentHours = target?.plan ? planDailyHours(target.plan) : 0;
+    const currentHours = target?.plan ? planDailyHours(target.plan, today) : 0;
 
     let summary = '';
     let autoApply = false;
+    let settingsChanged = false;
+
+    /* ---------- 记忆 / 免打扰：直接落库，不需要计划确认 ---------- */
+    if (action.type === 'remember') {
+      const kind = ['preference', 'weak', 'pattern', 'goal'].includes(action.kind)
+        ? action.kind
+        : 'preference';
+      const text = String(action.text || '').trim().slice(0, 120);
+      if (text) {
+        const on = await memoryEnabled(user.id).catch(() => true);
+        if (!on) {
+          reply = '你在设置里关了「卷卷的记忆」，这句我先不记。';
+        } else {
+          await remember(user.id, kind, text).catch(() => {});
+          reply = '记下了。';
+        }
+        summary = `记住了：${text}`;
+      }
+      action = { type: 'none' };
+    } else if (action.type === 'set_quiet') {
+      const cur = await getQuiet(user.id).catch(() => ({ start: 23, end: 7 }));
+      const start = Number.isFinite(action.start) ? action.start : cur.start;
+      const end = Number.isFinite(action.end) ? action.end : cur.end;
+      await setQuiet(user.id, start, end).catch(() => {});
+      // 旧的免打扰记录删掉，别让记忆里同时存在两个时段
+      await run(
+        "DELETE FROM pet_memories WHERE user_id = ? AND kind = 'preference' AND text LIKE '晚上 % 点不要提醒'",
+        [user.id],
+      ).catch(() => {});
+      await remember(user.id, 'preference', `晚上 ${start} 点到早上 ${end} 点不要提醒`).catch(() => {});
+      reply = `好，${start}:00 到 ${end}:00 不提醒你。`;
+      summary = `免打扰 ${start}:00–${end}:00`;
+      settingsChanged = true;
+      action = { type: 'none' };
+    }
 
     if (action.type === 'set_daily_hours' && target) {
       summary = `每天从 ${currentHours} 小时调整到 ${action.hours} 小时${
@@ -267,7 +311,17 @@ export async function POST(request) {
       );
       const pool = withToday.length ? withToday : (stillRunning.length ? stillRunning : plans);
       const auto = pool.slice().sort((a, b) => (a.plan?.days?.length || 0) - (b.plan?.days?.length || 0))[0];
-      const picked = named || auto || null;
+      let picked = named || auto || null;
+
+      // "今天只有 30 分钟"这类：如果他点名/模型挑的计划今天根本没任务，
+      // 换一份今天有任务的计划，否则只会得到一句"今天这份计划本来就没有任务"
+      if (action.type === 'limit_today') {
+        const hasTodayTasks = (p) =>
+          (p.plan?.days || []).some((d) => d.date === today && (d.tasks || []).length > 0);
+        if (!picked || !hasTodayTasks(picked)) {
+          picked = pool.find(hasTodayTasks) || picked;
+        }
+      }
 
       try {
         if (action.type === 'analyze') {
@@ -399,6 +453,26 @@ export async function POST(request) {
       }
     }
 
+    // 预览算出来"没有变化"时，别让 AI 说"已经排好了"
+    if (preview && preview.diff && preview.diff.changedDays === 0 && summary) {
+      reply =
+        action.type === 'trim_hours'
+          ? '剩下的日子都已经打过卡了，这次没调整。'
+          : summary;
+      action = { type: 'none' };
+      summary = '';
+      preview = null;
+    }
+
+    // 用户明确说"不建了"：清掉建计划草稿，别下一轮又追着问
+    if (
+      action.type === 'none' &&
+      Object.keys(merged).length > 0 &&
+      /(不建|取消建|别建|不创建|先不生成)/.test(message)
+    ) {
+      merged = {};
+    }
+
     // 把卷卷的回复也存进对话历史
     pushChat(user.id, 'pet', reply, { action: action.type }).catch(() => {});
 
@@ -421,6 +495,7 @@ export async function POST(request) {
       action,
       summary,
       autoApply,
+      settingsChanged,
       preview,
       perf,
       currentHours,

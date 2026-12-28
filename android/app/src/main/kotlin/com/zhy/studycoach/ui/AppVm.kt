@@ -1289,13 +1289,17 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             reply.ifBlank { "我在听，你接着说。" },
         )
 
+        // 卷卷改了免打扰等设置：拉一次，手机本地提醒也跟着变
+        if (o.optBoolean("settingsChanged")) pullSettings()
+
         val type = action?.str("type").orEmpty()
 
         // 本轮新增的计划调整类动作：服务端已经算好预览（preview），
         // 直接转成确认弹窗——和点建议卡片走的是同一个对话框。
         val previewObj = o.optJSONObject("preview")
-        if (type in listOf("reschedule", "trim_hours", "limit_today", "mastered") && previewObj != null) {
-            pendingChange = previewFromServer(previewObj)
+        if (type in listOf("reschedule", "trim_hours", "limit_today", "mastered", "skip_task", "set_deadline") && previewObj != null) {
+            val pc = previewFromServer(previewObj)
+            pendingChange = if (summary.isNotBlank()) pc.copy(summary = summary) else pc
             return
         }
 

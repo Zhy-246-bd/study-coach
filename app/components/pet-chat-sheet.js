@@ -1,14 +1,19 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { postJSON } from '@/lib/fetcher';
 
+const PREVIEW_TYPES = ['reschedule', 'trim_hours', 'limit_today', 'mastered', 'skip_task', 'set_deadline'];
+
 export default function PetChatSheet({ open, onClose, myAvatar = '' }) {
+  const router = useRouter();
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [pending, setPending] = useState(null);
+  const [pendingPreview, setPendingPreview] = useState(null);
   const [undo, setUndo] = useState(null);
   /** 建计划草稿：服务端每轮返回，下一轮原样带回去 */
   const [planDraft, setPlanDraft] = useState(null);
@@ -67,7 +72,7 @@ export default function PetChatSheet({ open, onClose, myAvatar = '' }) {
   useEffect(() => {
     if (!open) return;
     boxRef.current?.scrollTo({ top: boxRef.current.scrollHeight, behavior: 'smooth' });
-  }, [messages, pending, undo, open]);
+  }, [messages, pending, pendingPreview, undo, open]);
 
   if (!open) return null;
 
@@ -92,6 +97,7 @@ export default function PetChatSheet({ open, onClose, myAvatar = '' }) {
     setInput('');
     setBusy(true);
     setPending(null);
+    setPendingPreview(null);
     setUndo(null);
     const history = buildHistory();
     setMessages((m) => [...m, { role: 'user', text: msg }]);
@@ -105,6 +111,7 @@ export default function PetChatSheet({ open, onClose, myAvatar = '' }) {
       });
       applyDraft(res);
       setMessages((m) => [...m, { role: 'pet', text: res.reply }]);
+      if (res.settingsChanged) router.refresh();
 
       if (res.autoApply) {
         setMessages((m) => [...m, { role: 'pet', text: '好，我改一下…' }]);
@@ -123,6 +130,10 @@ export default function PetChatSheet({ open, onClose, myAvatar = '' }) {
         } catch {
           /* 忽略 */
         }
+        router.refresh();
+      } else if (res.preview && res.action && PREVIEW_TYPES.includes(res.action.type)) {
+        // 计划调整类：先让用户看预览，确认后走 /api/pet/plan
+        setPendingPreview(res);
       } else if (res.summary) {
         setPending(res);
       }
@@ -141,6 +152,7 @@ export default function PetChatSheet({ open, onClose, myAvatar = '' }) {
     setBusy(true);
     setUploading(true);
     setPending(null);
+    setPendingPreview(null);
     setUndo(null);
     setMessages((m) => [...m, { role: 'user', text: `+ ${files.map((f) => f.name).join('、')}` }]);
 
@@ -171,7 +183,11 @@ export default function PetChatSheet({ open, onClose, myAvatar = '' }) {
       });
       applyDraft(r);
       setMessages((m) => [...m, { role: 'pet', text: r.reply }]);
-      if (r.summary) setPending(r);
+      if (r.preview && r.action && PREVIEW_TYPES.includes(r.action.type)) {
+        setPendingPreview(r);
+      } else if (r.summary) {
+        setPending(r);
+      }
     } catch (err) {
       setMessages((m) => [...m, { role: 'pet', text: err.message || '课件没读出来' }]);
     } finally {
@@ -199,6 +215,61 @@ export default function PetChatSheet({ open, onClose, myAvatar = '' }) {
       } catch {
         /* 忽略 */
       }
+      router.refresh();
+    } catch (err) {
+      setMessages((m) => [...m, { role: 'pet', text: err.message }]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** 确认计划调整预览（重排/减负/压今天/跳过/改截止） */
+  async function applyPreview() {
+    const res = pendingPreview;
+    if (!res || busy) return;
+    setBusy(true);
+    try {
+      const planId = res.preview?.planId || res.target?.id;
+      const r = await postJSON('/api/pet/plan', {
+        mode: 'apply',
+        type: res.action?.type,
+        planId,
+        summary: res.summary || '',
+        preview: res.preview,
+      });
+      setMessages((m) => [
+        ...m,
+        { role: 'pet', text: r.summary ? `改好了：${r.summary}` : '改好了。' },
+      ]);
+      setUndo({
+        planId,
+        actionId: r.actionId,
+        summary: r.summary || res.summary,
+        kind: res.action?.type,
+      });
+      setPendingPreview(null);
+    } catch (err) {
+      setMessages((m) => [...m, { role: 'pet', text: err.message }]);
+    } finally {
+      setBusy(false);
+      router.refresh();
+    }
+  }
+
+  function cancelPreview() {
+    setPendingPreview(null);
+    setMessages((m) => [...m, { role: 'pet', text: '那就不改了。' }]);
+  }
+
+  /** 撤销一次预览类调整（pet_actions 里保存的原计划） */
+  async function undoPreview(entry) {
+    if (!entry?.actionId || busy) return;
+    setBusy(true);
+    try {
+      await postJSON('/api/pet/plan', { mode: 'undo', actionId: entry.actionId });
+      setMessages((m) => [...m, { role: 'pet', text: '已经撤销了。' }]);
+      setUndo(null);
+      router.refresh();
     } catch (err) {
       setMessages((m) => [...m, { role: 'pet', text: err.message }]);
     } finally {
@@ -255,14 +326,39 @@ export default function PetChatSheet({ open, onClose, myAvatar = '' }) {
                   type="button"
                   disabled={busy}
                   onClick={() =>
-                    act(
-                      { type: undo.kind === 'create_plan' ? 'delete_plan' : 'undo' },
-                      undo.planId,
-                      '已撤销',
-                    )
+                    undo.actionId
+                      ? undoPreview(undo)
+                      : act(
+                          { type: undo.kind === 'create_plan' ? 'delete_plan' : 'undo' },
+                          undo.planId,
+                          '已撤销',
+                        )
                   }
                 >
                   撤销
+                </button>
+              </div>
+            </div>
+          )}
+
+          {pendingPreview && (
+            <div className="action-card">
+              <p className="action-title">要这么做吗？</p>
+              <p className="action-text">{pendingPreview.summary}</p>
+              {pendingPreview.preview?.diff?.changedDays > 0 && (
+                <p className="action-text" style={{ color: 'var(--muted)', fontSize: '12.5px' }}>
+                  会改动 {pendingPreview.preview.diff.changedDays} 天
+                  {Number.isFinite(pendingPreview.preview.diff.hoursAfter)
+                    ? `，每天约 ${pendingPreview.preview.diff.hoursBefore} → ${pendingPreview.preview.diff.hoursAfter} 小时`
+                    : ''}
+                </p>
+              )}
+              <div className="action-btns">
+                <button className="buddy-btn" type="button" onClick={cancelPreview} disabled={busy}>
+                  算了
+                </button>
+                <button className="buddy-btn ok" type="button" onClick={applyPreview} disabled={busy}>
+                  {busy ? '处理中…' : '确认'}
                 </button>
               </div>
             </div>

@@ -23,7 +23,7 @@ export async function POST(request) {
       const record = await getPlan(user.id, planId);
       if (!record) return Response.json({ error: '计划不存在' }, { status: 404 });
 
-      const from = fmtDate(addDays(parseDate(todayISO()), 1));
+      const from = todayISO();
       const current = planDailyHours(record.plan, from);
       const targetHours = Number(action.hours);
       if (!Number.isFinite(targetHours) || current <= 0) {
@@ -54,14 +54,14 @@ export async function POST(request) {
       await updatePlan(user.id, planId, updated);
 
       const after = planDailyHours(updated, from);
-      const tomorrow = updated.days.find((d) => d.date === from);
+      const firstDay = updated.days.find((d) => d.date === from);
 
       return Response.json({
         ok: true,
         undoable: true,
         planId,
         message: `改好了：每天约 ${after} 小时${
-          tomorrow ? `，明天 ${tomorrow.tasks.length} 项` : ''
+          firstDay ? `，${from} ${firstDay.tasks.length} 项` : ''
         }`,
       });
     }
