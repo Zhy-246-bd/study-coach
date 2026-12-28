@@ -2001,8 +2001,6 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 clearAccountScopedState()
                 selectedId = null
                 refresh()
-                loadProfile(force = true)
-                loadProfileStats()
                 // 登录后立刻从云端拉计划，用户在网页建的东西这里马上就看得见
                 syncAll(silent = true)
             } catch (e: Exception) {
@@ -2025,8 +2023,6 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 clearAccountScopedState()
                 selectedId = null
                 refresh()
-                loadProfile(force = true)
-                loadProfileStats()
                 syncAll(silent = true)
             } catch (e: Exception) {
                 error = e.message ?: "注册失败"

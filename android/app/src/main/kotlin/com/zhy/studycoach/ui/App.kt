@@ -70,6 +70,15 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
             if (vm.loggedIn) {
                 vm.refresh()
                 vm.syncAll(silent = true)
+                // 先把计划同步排在前面，档案/建议/搭子等预加载等它结束再做；
+                // 否则登录后会同时发六七个接口，计划列表反而被拖慢。
+                var waited = 0
+                while (vm.syncing && waited < 8_000) {
+                    kotlinx.coroutines.delay(120)
+                    waited += 120
+                }
+                vm.loadProfile(force = true)
+                vm.loadProfileStats()
                 vm.loadAdvice()
                 vm.pullSettings()
                 // 提前把搭子页数据装好，点进「搭子」时不用再等一轮网络
