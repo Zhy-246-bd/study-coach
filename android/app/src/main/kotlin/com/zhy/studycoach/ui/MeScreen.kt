@@ -1,6 +1,7 @@
 package com.zhy.studycoach.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -295,34 +296,99 @@ private fun ProfileStatsBlock(vm: AppVm) {
                 )
                 Spacer(Modifier.height(6.dp))
 
-                // 按周分列：每列 7 天
+                // 按周分列：每列 7 天（周日在上、周六在下），顶部标月份、左侧标星期
                 val list = (0 until weeks.length()).mapNotNull { i ->
                     weeks.optJSONObject(i)?.let { it.optString("date") to it.optInt("minutes") }
                 }
                 val cols = list.chunked(7)
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    cols.forEach { week ->
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            week.forEach { (_, m) ->
-                                Box(
-                                    Modifier
-                                        .size(14.dp)
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(calendarColor(m)),
+                var picked by remember { mutableStateOf<Pair<String, Int>?>(null) }
+                val cell = 17.dp
+                val gap = 3.dp
+                val colW = 17.dp
+                val dim = MaterialTheme.colorScheme.onSurfaceVariant
+
+                // 顶部月份标注：某列周日跨月时才显示
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.width(14.dp))
+                    Spacer(Modifier.width(2.dp))
+                    cols.forEachIndexed { ci, week ->
+                        val first = week.firstOrNull()?.first
+                        val prev = cols.getOrNull(ci - 1)?.firstOrNull()?.first
+                        Box(Modifier.width(colW).height(14.dp), contentAlignment = Alignment.Center) {
+                            if (first != null && (ci == 0 || monthOfIso(first) != monthOfIso(prev ?: first))) {
+                                Text(
+                                    "${monthOfIso(first)}月",
+                                    fontSize = 8.sp,
+                                    color = dim,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                         }
+                        if (ci < cols.size - 1) Spacer(Modifier.width(gap))
                     }
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(2.dp))
+
+                Row {
+                    // 左侧星期：日 一 二 三 四 五 六
+                    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                        listOf("日", "一", "二", "三", "四", "五", "六").forEach { wd ->
+                            Box(Modifier.width(14.dp).height(cell), contentAlignment = Alignment.Center) {
+                                Text(wd, fontSize = 9.sp, color = dim)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(2.dp))
+                    cols.forEachIndexed { ci, week ->
+                        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                            week.forEach { (date, m) ->
+                                val selected = picked?.first == date
+                                Box(
+                                    Modifier
+                                        .size(cell)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(calendarColor(m))
+                                        .then(
+                                            if (selected) Modifier.border(
+                                                1.5.dp,
+                                                MaterialTheme.colorScheme.primary,
+                                                RoundedCornerShape(3.dp),
+                                            ) else Modifier
+                                        )
+                                        .clickable { picked = date to m },
+                                )
+                            }
+                        }
+                        if (ci < cols.size - 1) Spacer(Modifier.width(gap))
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+
+                // 点格子看当天时长；没点时给个提示
+                val sel = picked
+                Text(
+                    if (sel != null) {
+                        val day = prettyDate(sel.first)
+                        val wd = weekdayCn(sel.first)
+                        if (sel.second <= 0) "$day $wd · 没有学习"
+                        else "$day $wd · 学了 ${sel.second} 分钟"
+                    } else {
+                        "点一下格子，看当天学了多久"
+                    },
+                    fontSize = 12.sp,
+                    color = if (sel != null) MaterialTheme.colorScheme.onSurface else dim,
+                )
+                Spacer(Modifier.height(6.dp))
+
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("少", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("少", fontSize = 10.sp, color = dim)
                     Spacer(Modifier.width(4.dp))
                     listOf(0, 15, 60, 120, 240).forEach { m ->
                         Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(calendarColor(m)))
                         Spacer(Modifier.width(3.dp))
                     }
-                    Text("多", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("多", fontSize = 10.sp, color = dim)
                 }
             }
         }
@@ -357,6 +423,28 @@ private fun StatCell(modifier: Modifier, value: String, unit: String, label: Str
         }
     }
 }
+
+private fun monthOfIso(iso: String): Int =
+    runCatching { java.time.LocalDate.parse(iso).monthValue }.getOrDefault(0)
+
+private fun prettyDate(iso: String): String =
+    runCatching {
+        val d = java.time.LocalDate.parse(iso)
+        "${d.monthValue} 月 ${d.dayOfMonth} 日"
+    }.getOrDefault(iso)
+
+private fun weekdayCn(iso: String): String =
+    runCatching {
+        when (java.time.LocalDate.parse(iso).dayOfWeek) {
+            java.time.DayOfWeek.MONDAY -> "周一"
+            java.time.DayOfWeek.TUESDAY -> "周二"
+            java.time.DayOfWeek.WEDNESDAY -> "周三"
+            java.time.DayOfWeek.THURSDAY -> "周四"
+            java.time.DayOfWeek.FRIDAY -> "周五"
+            java.time.DayOfWeek.SATURDAY -> "周六"
+            else -> "周日"
+        }
+    }.getOrDefault("")
 
 /** 学习日历格子颜色：分钟数越多越深（用低饱和绿） */
 @Composable

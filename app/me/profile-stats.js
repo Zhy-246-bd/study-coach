@@ -1,4 +1,5 @@
 import { buildProfileStats } from '@/lib/profile-stats';
+import ProfileStatsCal from './profile-stats-cal';
 
 /**
  * 个人中心统计（Web 端）：累计学习、任务完成、连续学习、学习日历。
@@ -20,18 +21,6 @@ export default async function ProfileStats({ userId }) {
   const streak = s.streak ?? 0;
   const activeDays = s.learning?.activeDays ?? 0;
   const weeks = s.weeks || [];
-
-  function cellColor(min) {
-    if (min <= 0) return 'rgba(60,60,67,0.12)';
-    if (min < 15) return 'rgba(90,143,110,0.25)';
-    if (min < 60) return 'rgba(90,143,110,0.45)';
-    if (min < 120) return 'rgba(90,143,110,0.7)';
-    return '#5a8f6e';
-  }
-
-  // 8 周 × 7 天：按列排（每周一列）
-  const cols = [];
-  for (let i = 0; i < weeks.length; i += 7) cols.push(weeks.slice(i, i + 7));
 
   return (
     <div className="card profile-stats-card" style={{ marginTop: 12 }}>
@@ -57,20 +46,7 @@ export default async function ProfileStats({ userId }) {
       {weeks.length > 0 && (
         <>
           <p className="setting-label" style={{ marginTop: 14 }}>最近 8 周</p>
-          <div className="ps-cal">
-            {cols.map((col, ci) => (
-              <div className="ps-col" key={ci}>
-                {col.map((d) => (
-                  <span
-                    key={d.date}
-                    className="ps-day"
-                    title={`${d.date} · ${d.minutes} 分钟`}
-                    style={{ background: cellColor(d.minutes) }}
-                  />
-                ))}
-              </div>
-            ))}
-          </div>
+          <ProfileStatsCal weeks={weeks} />
         </>
       )}
     </div>
