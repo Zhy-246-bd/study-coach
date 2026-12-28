@@ -314,6 +314,170 @@ class Remote(private val context: Context) {
             Profile.from(o.optJSONObject("profile"))
         }
 
+    /* ---------------- 搭子 ---------------- */
+
+    suspend fun fetchBuddies(): BuddyList = withContext(Dispatchers.IO) {
+        val o = request("/api/buddies")
+        BuddyList().from(o)
+    }
+
+    /** 撤回自己发出的邀请 */
+    suspend fun cancelInvite(id: String) = withContext(Dispatchers.IO) {
+        request("/api/buddies/$id/cancel", "POST", "{}")
+    }
+
+    /** 按搭子码查人（只给公开信息） */
+    suspend fun lookupBuddyCode(code: String): JSONObject = withContext(Dispatchers.IO) {
+        request("/api/buddies/codes?code=" + java.net.URLEncoder.encode(code, "UTF-8"))
+    }
+
+    /** 我的搭子码 */
+    suspend fun myBuddyCode(): String = withContext(Dispatchers.IO) {
+        request("/api/buddies/codes").str("myCode")
+    }
+
+    /** 搭子详情（受隐私设置约束） */
+    suspend fun buddyDetail(userId: String): JSONObject = withContext(Dispatchers.IO) {
+        request("/api/buddies/$userId/detail")
+    }
+
+    /* ---------------- 共同自习 ---------------- */
+
+    /** 发起共同自习邀请 */
+    suspend fun inviteCoStudy(userId: String): JSONObject = withContext(Dispatchers.IO) {
+        request("/api/buddies/$userId/costudy", "POST", JSONObject().put("action", "invite").toString())
+    }
+
+    /** 回应共同自习邀请 */
+    suspend fun respondCoStudy(userId: String, inviteId: String, accept: Boolean): JSONObject =
+        withContext(Dispatchers.IO) {
+            request(
+                "/api/buddies/$userId/costudy",
+                "POST",
+                JSONObject()
+                    .put("action", if (accept) "accept" else "decline")
+                    .put("inviteId", inviteId)
+                    .toString(),
+            )
+        }
+
+    /** 结束共同自习 */
+    suspend fun endCoStudy(userId: String, inviteId: String): JSONObject = withContext(Dispatchers.IO) {
+        request(
+            "/api/buddies/$userId/costudy",
+            "POST",
+            JSONObject().put("action", "end").put("inviteId", inviteId).toString(),
+        )
+    }
+
+    /** 当前共同自习状态 */
+    suspend fun activeCoStudy(): JSONObject = withContext(Dispatchers.IO) {
+        request("/api/buddies/me/costudy")
+    }
+
+    private fun parseBuddyArray(arr: JSONArray?): List<Buddy> {
+        if (arr == null) return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let { Buddy.from(it) }
+        }
+    }
+
+    /**
+     * 按手机号或 6 位学习号邀请对方。
+     * @return 服务端给的提示语
+     */
+    suspend fun inviteBuddy(phone: String): String = withContext(Dispatchers.IO) {
+        val body = JSONObject().apply { put("phone", phone) }.toString()
+        val o = request("/api/buddies", "POST", body)
+        o.str("message").ifBlank { "邀请已发出" }
+    }
+
+    /**
+     * 处理别人发来的邀请。
+     * @param id 邀请记录 id
+     * @param action "accept" 或 "reject"
+     */
+    suspend fun decideBuddy(id: String, action: String) = withContext(Dispatchers.IO) {
+        val body = JSONObject().apply { put("action", action) }.toString()
+        // 服务端是 POST（不是 PATCH）
+        request("/api/buddies/$id", "POST", body)
+    }
+
+    /** 解除搭子关系 */
+    suspend fun removeBuddy(id: String) = withContext(Dispatchers.IO) {
+        request("/api/buddies/$id", "DELETE")
+    }
+
+    /* ---------------- 聊天 ---------------- */
+
+    suspend fun fetchMessages(buddyUserId: String): ChatPage = withContext(Dispatchers.IO) {
+        val o = request("/api/buddies/$buddyUserId/messages")
+        val arr = o.optJSONArray("messages") ?: JSONArray()
+        val list = (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let { Message.from(it) }
+        }
+        ChatPage(messages = list, myUserId = o.str("me").ifBlank { myUserId })
+    }
+
+    suspend fun sendMessage(buddyUserId: String, text: String): ChatPage = withContext(Dispatchers.IO) {
+        val body = JSONObject().apply { put("text", text) }.toString()
+        val o = request("/api/buddies/$buddyUserId/messages", "POST", body)
+        val arr = o.optJSONArray("messages") ?: JSONArray()
+        val list = (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let { Message.from(it) }
+        }
+        ChatPage(messages = list, myUserId = o.str("me").ifBlank { myUserId })
+    }
+
+    /** 拍一拍：作为系统提示写进聊天 */
+    suspend fun nudgeBuddy(buddyUserId: String, kind: String = "poke"): ChatPage = withContext(Dispatchers.IO) {
+        val body = JSONObject().apply { put("kind", kind) }.toString()
+        val o = request("/api/buddies/$buddyUserId/nudge", "POST", body)
+        val arr = o.optJSONArray("messages") ?: JSONArray()
+        val list = (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let { Message.from(it) }
+        }
+        ChatPage(messages = list, myUserId = o.str("me").ifBlank { myUserId })
+    }
+
+    /* ---------------- 学习日常（moments） ---------------- */
+
+    /** 我的日常列表 */
+    suspend fun fetchMyMoments(): JSONArray = withContext(Dispatchers.IO) {
+        request("/api/moments").optJSONArray("moments") ?: JSONArray()
+    }
+
+    /** 发一条日常：文字 + 可选图片（data:image/...;base64,...） */
+    suspend fun createMoment(text: String, image: String = ""): JSONArray = withContext(Dispatchers.IO) {
+        val body = JSONObject().apply {
+            put("text", text)
+            if (image.isNotBlank()) put("image", image)
+            else put("bg", "dot-pink")
+        }.toString()
+        request("/api/moments", "POST", body).optJSONArray("moments") ?: JSONArray()
+    }
+
+    /** 删自己的某条日常 */
+    suspend fun deleteMoment(id: String): JSONArray = withContext(Dispatchers.IO) {
+        request("/api/moments/$id", "DELETE").optJSONArray("moments") ?: JSONArray()
+    }
+
+    /** 看搭子的日常（仅搭子可见） */
+    suspend fun buddyMoments(userId: String): JSONArray = withContext(Dispatchers.IO) {
+        request("/api/buddies/$userId/moments").optJSONArray("moments") ?: JSONArray()
+    }
+
+    /** 记一次观看 */
+    suspend fun markMomentsSeen(ids: List<String>) = withContext(Dispatchers.IO) {
+        val arr = JSONArray()
+        ids.forEach { arr.put(it) }
+        request("/api/moments/view", "POST", JSONObject().put("ids", arr).toString())
+    }
+
+    /** 共同自习状态：coStudy / pending / outgoing */
+    suspend fun fetchCoStudyHome(): JSONObject = withContext(Dispatchers.IO) {
+        request("/api/buddies/me/costudy")
+    }
     /* ---------------- 卷卷 ---------------- */
 
     /** 每日学多久的建议（服务端根据真实打卡数据算，可能调 AI） */

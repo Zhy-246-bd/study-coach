@@ -65,7 +65,7 @@ fun Avatar(
 }
 
 /** 解析 data:image/xxx;base64,YYYY，失败返回 null */
-private fun decodeDataUrl(src: String) = runCatching {
+internal fun decodeDataUrl(src: String) = runCatching {
     if (src.isBlank() || !src.startsWith("data:")) return@runCatching null
     val comma = src.indexOf(',')
     if (comma < 0) return@runCatching null

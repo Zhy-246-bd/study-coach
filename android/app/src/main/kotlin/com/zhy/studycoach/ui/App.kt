@@ -45,7 +45,7 @@ import com.zhy.studycoach.ui.theme.StudyCoachTheme
  * 「我的」页下面的二级页面。
  * 用简单的状态机，不引入 Navigation 库 —— 层级只有一层，够用就好。
  */
-private enum class MePage { Root, PetChat, Profile, Stats, Settings }
+private enum class MePage { Root, PetChat, Profile, Buddies, Chat, BuddyProfile, Qr, Scan, Stats, Settings }
 
 @Composable
 fun StudyCoachApp(vm: AppVm = viewModel()) {
@@ -86,6 +86,9 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
         var settingsSection by remember { mutableStateOf<String?>(null) }
 
         // 当前正在聊天的搭子
+        var chatWith by remember { mutableStateOf<com.zhy.studycoach.data.Buddy?>(null) }
+        // 当前正在看的搭子主页
+        var profileWith by remember { mutableStateOf<com.zhy.studycoach.data.Buddy?>(null) }
 
         // 正在看详情的计划；非 null 时「计划」标签显示详情页
         var detailPlan by remember { mutableStateOf<com.zhy.studycoach.data.PlanRecord?>(null) }
@@ -130,11 +133,12 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
             bottomBar = {
                 // 底部四栏：今天 / 计划 / 搭子 / 我的
                 // （搭子原来藏在「我的」二级页里，现在提到一级入口）
-                val labels = listOf("今天", "计划", "我的")
+                val labels = listOf("今天", "计划", "搭子", "我的")
                 // 用自己画的矢量图标（Material icons-core 里没有「搭子」）
                 val icons = listOf<@Composable () -> Unit>(
                     { Icon(painterResource(R.drawable.ic_today), contentDescription = null) },
                     { Icon(painterResource(R.drawable.ic_plans), contentDescription = null) },
+                    { Icon(painterResource(R.drawable.ic_buddies), contentDescription = null) },
                     { Icon(painterResource(R.drawable.ic_me), contentDescription = null) },
                 )
 
@@ -191,10 +195,45 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
                             PlansScreen(vm, onOpenDetail = { detailPlan = it })
                         }
                     }
+                    2 -> {
+                        // 搭子：一级入口
+                        when (mePage) {
+                            MePage.Chat -> SubPageScaffold(
+                                chatWith?.name?.ifBlank { "聊天" } ?: "聊天",
+                                onBack = { mePage = MePage.Buddies },
+                            ) {
+                                ChatScreen(vm, chatWith, onOpenProfile = {
+                                    profileWith = chatWith
+                                    mePage = MePage.BuddyProfile
+                                })
+                            }
+                            MePage.BuddyProfile -> SubPageScaffold(
+                                profileWith?.name?.ifBlank { "主页" } ?: "主页",
+                                onBack = { mePage = if (chatWith != null) MePage.Chat else MePage.Buddies },
+                            ) {
+                                BuddyProfileScreen(
+                                    vm = vm,
+                                    buddy = profileWith,
+                                    onOpenChat = { mePage = MePage.Chat },
+                                )
+                            }
+                            else -> BuddiesScreen(
+                                vm = vm,
+                                onOpenChat = { buddy ->
+                                    chatWith = buddy
+                                    tab = 2
+                                    mePage = MePage.Chat
+                                },
+                            )
+                        }
+                    }
                     else -> when (mePage) {
                         MePage.Root -> MeScreen(
                             vm = vm,
                             onOpenPet = { mePage = MePage.PetChat },
+                            onOpenQr = { mePage = MePage.Qr },
+                            onOpenScan = { mePage = MePage.Scan },
+                            onOpenBuddies = { mePage = MePage.Buddies },
                             onOpenProfile = { mePage = MePage.Profile },
                             onOpenStats = { mePage = MePage.Stats },
                             onOpenSettings = { mePage = MePage.Settings },
@@ -205,6 +244,40 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
                         }
                         MePage.Profile -> SubPageScaffold("编辑资料", onBack = { mePage = MePage.Root }) {
                             ProfileEditScreen(vm)
+                        }
+                        MePage.Buddies -> SubPageScaffold("学习搭子", onBack = { mePage = MePage.Root }) {
+                            BuddiesScreen(
+                                vm = vm,
+                                onOpenChat = { buddy ->
+                                    chatWith = buddy
+                                    mePage = MePage.Chat
+                                },
+                            )
+                        }
+                        MePage.Chat -> SubPageScaffold(
+                            chatWith?.name?.ifBlank { "聊天" } ?: "聊天",
+                            onBack = { mePage = MePage.Buddies },
+                        ) {
+                            ChatScreen(vm, chatWith, onOpenProfile = {
+                                profileWith = chatWith
+                                mePage = MePage.BuddyProfile
+                            })
+                        }
+                        MePage.BuddyProfile -> SubPageScaffold(
+                            profileWith?.name?.ifBlank { "主页" } ?: "主页",
+                            onBack = { mePage = if (chatWith != null) MePage.Chat else MePage.Buddies },
+                        ) {
+                            BuddyProfileScreen(
+                                vm = vm,
+                                buddy = profileWith,
+                                onOpenChat = { mePage = MePage.Chat },
+                            )
+                        }
+                        MePage.Qr -> SubPageScaffold("我的二维码", onBack = { mePage = MePage.Root }) {
+                            MyQrScreen(vm, onOpenScan = { mePage = MePage.Scan })
+                        }
+                        MePage.Scan -> SubPageScaffold("扫一扫", onBack = { mePage = MePage.Root }) {
+                            ScanScreen(vm, onDone = { mePage = MePage.Buddies })
                         }
                         MePage.Stats -> SubPageScaffold("学习数据", onBack = { mePage = MePage.Root }) {
                             StatsScreen(vm)
@@ -287,7 +360,7 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
                                     }
                                 },
                                 onOpenChat = {
-                                    tab = 2
+                                    tab = 3
                                     mePage = MePage.PetChat
                                     vm.petOpen = false
                                 },
@@ -372,6 +445,19 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
                         .padding(6.dp),
                 )
             }
+        }
+        /* ---------- 通用提示（搭子/同步等操作结果） ---------- */
+        vm.toastMsg?.let { msg ->
+            LaunchedEffect(msg) {
+                kotlinx.coroutines.delay(2800)
+                if (vm.toastMsg == msg) vm.toastMsg = null
+            }
+            Snackbar(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(16.dp)
+                    .padding(bottom = if (vm.changeMessage != null) 72.dp else 0.dp),
+            ) { Text(msg) }
         }
         }
     }

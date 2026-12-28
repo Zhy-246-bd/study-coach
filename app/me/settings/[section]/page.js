@@ -4,8 +4,10 @@ import { getCurrentUser } from '@/lib/auth';
 import { getSettings } from '@/lib/user-settings';
 import { listMemories, memoryEnabled, getQuiet } from '@/lib/pet-memory';
 import SettingsClient from '../settings-client';
+import PrivacyToggle from '../privacy-toggle';
 import StudyPrefs from '../study-prefs';
 import PetSettings from '../pet-settings';
+import SettingSwitch from '../setting-switch';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,6 +16,7 @@ const SECTIONS = {
   appearance: { title: '外观', desc: '主题与配色' },
   study: { title: '学习偏好', desc: '学习目标、提醒、专注与休息时长' },
   pet: { title: '卷卷', desc: '主动提醒、免打扰、悬浮显示与 AI 记忆' },
+  privacy: { title: '隐私', desc: '搭子能看到你哪些内容' },
   data: { title: '数据管理', desc: '学习报告与数据导出' },
   about: { title: '关于', desc: '版本与说明' },
 };
@@ -69,6 +72,23 @@ export default async function SettingsSectionPage({ params }) {
 
         {section === 'pet' && <PetSettings initial={settings} memory={memoryState} />}
 
+        {section === 'privacy' && (
+          <>
+            <PrivacyToggle initial={settings.show_task} />
+            <PrivacyRow
+              label="搭子能看到我的学习状态"
+              desc="是否在学、今天做了几项"
+              field="show_status"
+              initial={settings.show_status !== false}
+            />
+            <PrivacyRow
+              label="搭子能看到学习时长"
+              desc="今天学了多久"
+              field="show_hours"
+              initial={settings.show_hours !== false}
+            />
+          </>
+        )}
 
         {section === 'data' && (
           <>
@@ -90,5 +110,18 @@ export default async function SettingsSectionPage({ params }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** 服务端组件里的小开关行（受控走 SettingSwitch） */
+function PrivacyRow({ label, desc, field, initial }) {
+  return (
+    <label className="privacy-row">
+      <span>
+        <span className="privacy-title">{label}</span>
+        <span className="privacy-desc">{desc}</span>
+      </span>
+      <SettingSwitch field={field} initial={initial} />
+    </label>
   );
 }

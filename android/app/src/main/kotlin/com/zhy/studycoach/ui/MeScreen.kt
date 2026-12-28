@@ -56,6 +56,9 @@ import androidx.compose.ui.unit.dp
 fun MeScreen(
     vm: AppVm,
     onOpenPet: () -> Unit = {},
+    onOpenQr: () -> Unit = {},
+    onOpenScan: () -> Unit = {},
+    onOpenBuddies: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
     onOpenStats: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
@@ -144,6 +147,10 @@ fun MeScreen(
                     tail = "${vm.plans.size} 份计划",
                     onClick = onOpenStats,
                 )
+                HorizontalDivider()
+                MeRow("我的二维码", tail = if (profile?.code.isNullOrBlank()) null else profile.code, onClick = onOpenQr)
+                HorizontalDivider()
+                MeRow("扫一扫加搭子", onClick = onOpenScan)
                 HorizontalDivider()
                 MeRow("设置", onClick = onOpenSettings)
             }

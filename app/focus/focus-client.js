@@ -50,6 +50,7 @@ export default function FocusClient({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [summary, setSummary] = useState(null);
+  const [mates, setMates] = useState([]);
 
   // 暂停状态（以服务端为准，这里只放一份镜像方便渲染）
   const [pausedAt, setPausedAt] = useState(() =>
@@ -151,6 +152,27 @@ export default function FocusClient({
     }, 60_000);
     return () => clearInterval(t);
   }, [session]);
+
+  // 搭子：谁也在学
+  const loadMates = useCallback(async () => {
+    try {
+      const res = await fetch('/api/buddies').then((r) => r.json());
+      setMates(
+        (res?.buddies || [])
+          .filter((b) => b.studying)
+          .map((b) => ({ name: b.name, minutes: b.studying.minutes })),
+      );
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!session) return undefined;
+    loadMates();
+    const t = setInterval(loadMates, 30_000);
+    return () => clearInterval(t);
+  }, [session, loadMates]);
 
   /* ---------------- 操作 ---------------- */
 
@@ -309,6 +331,11 @@ export default function FocusClient({
 
             <p className="focus-today">今天已学 {today} 分钟</p>
             {remaining > 0 && <p className="focus-remaining">还有 {remaining} 项没做</p>}
+            {mates.length > 0 && (
+              <p className="focus-mates">
+                {mates.length === 1 ? `${mates[0].name} 也在学` : `还有 ${mates.length} 个人在学`}
+              </p>
+            )}
 
             <div className="focus-actions">
               <button

@@ -6,8 +6,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.zhy.studycoach.data.BuddyList
 import com.zhy.studycoach.data.LoadSuggestion
 import com.zhy.studycoach.data.ChatRules
+import com.zhy.studycoach.data.Message
 import com.zhy.studycoach.data.PetNudge
 import com.zhy.studycoach.data.PetState
 import com.zhy.studycoach.data.PlanRecord
@@ -783,6 +785,273 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /* ---------------- 学习日常 ---------------- */
+
+    var myMoments by mutableStateOf<org.json.JSONArray?>(null)
+        private set
+    var momentsLoading by mutableStateOf(false)
+        private set
+    var momentsError by mutableStateOf<String?>(null)
+
+    fun loadMyMoments() {
+        if (momentsLoading || !loggedIn) return
+        momentsLoading = true
+        momentsError = null
+        viewModelScope.launch {
+            try {
+                myMoments = withContext(Dispatchers.IO) { remote.fetchMyMoments() }
+            } catch (e: Exception) {
+                momentsError = e.message ?: "日常加载失败"
+            } finally {
+                momentsLoading = false
+            }
+        }
+    }
+
+    fun postMoment(text: String, image: String = "") {
+        val body = text.trim()
+        if (body.isEmpty() && image.isBlank()) return
+        if (momentsLoading) return
+        momentsLoading = true
+        momentsError = null
+        viewModelScope.launch {
+            try {
+                myMoments = withContext(Dispatchers.IO) { remote.createMoment(body, image) }
+            } catch (e: Exception) {
+                momentsError = e.message ?: "发布失败"
+            } finally {
+                momentsLoading = false
+            }
+        }
+    }
+
+    fun deleteMoment(id: String) {
+        if (id.isBlank()) return
+        viewModelScope.launch {
+            try {
+                myMoments = withContext(Dispatchers.IO) { remote.deleteMoment(id) }
+            } catch (e: Exception) {
+                momentsError = e.message ?: "删除失败"
+            }
+        }
+    }
+    /* ---------------- 搭子 ---------------- */
+
+    var buddies by mutableStateOf<BuddyList>(BuddyList())
+        private set
+    var buddiesLoading by mutableStateOf(false)
+        private set
+    var buddiesError by mutableStateOf<String?>(null)
+
+    /** 正在处理中的邀请 id，用于禁用按钮防重复点击 */
+    var busyBuddyId by mutableStateOf<String?>(null)
+        private set
+
+
+    init {
+        // 先读本地缓存，界面立刻有内容。
+        // 同步相关的字段在后面声明，这里不能碰，所以同步放到 syncAll 首次调用时做。
+        refresh()
+    }
+
+    /** 拉搭子列表 */
+    fun loadBuddies() {
+        if (buddiesLoading || !loggedIn) return
+        buddiesLoading = true
+        buddiesError = null
+        viewModelScope.launch {
+            try {
+                buddies = remote.fetchBuddies()
+            } catch (e: Exception) {
+                buddiesError = e.message ?: "搭子列表加载失败"
+            } finally {
+                buddiesLoading = false
+            }
+        }
+    }
+
+    /** 按手机号或学习号邀请 */
+    fun inviteBuddy(phoneOrCode: String, done: (Boolean) -> Unit = {}) {
+        if (buddiesLoading) return
+        buddiesLoading = true
+        buddiesError = null
+        viewModelScope.launch {
+            try {
+                val msg = remote.inviteBuddy(phoneOrCode)
+                toastMsg = msg
+                // 刷新一下，把"发出的邀请"补上
+                buddies = remote.fetchBuddies()
+                done(true)
+            } catch (e: Exception) {
+                buddiesError = e.message ?: "邀请失败"
+                done(false)
+            } finally {
+                buddiesLoading = false
+            }
+        }
+    }
+
+    /** 同意或拒绝邀请 */
+    fun decideBuddy(id: String, action: String) {
+        if (busyBuddyId != null) return
+        busyBuddyId = id
+        buddiesError = null
+        viewModelScope.launch {
+            try {
+                remote.decideBuddy(id, action)
+                toastMsg = if (action == "accept") "已同意" else "已拒绝"
+                buddies = remote.fetchBuddies()
+            } catch (e: Exception) {
+                buddiesError = e.message ?: "处理失败"
+            } finally {
+                busyBuddyId = null
+            }
+        }
+    }
+
+    /** 解除搭子 */
+    fun removeBuddy(id: String) {
+        if (busyBuddyId != null) return
+        busyBuddyId = id
+        viewModelScope.launch {
+            try {
+                remote.removeBuddy(id)
+                buddies = remote.fetchBuddies()
+            } catch (e: Exception) {
+                buddiesError = e.message ?: "解除失败"
+            } finally {
+                busyBuddyId = null
+            }
+        }
+    }
+
+    /** 撤回自己发出的邀请 */
+    fun cancelInvite(id: String) {
+        if (busyBuddyId != null) return
+        busyBuddyId = id
+        viewModelScope.launch {
+            try {
+                remote.cancelInvite(id)
+                toastMsg = "已撤回邀请"
+                buddies = remote.fetchBuddies()
+            } catch (e: Exception) {
+                buddiesError = e.message ?: "撤回失败"
+            } finally {
+                busyBuddyId = null
+            }
+        }
+    }
+
+    /* ---------------- 搭子详情 / 共同自习 ---------------- */
+
+    /** 正在看的搭子详情 JSON；null = 没打开 */
+    var buddyDetail by mutableStateOf<org.json.JSONObject?>(null)
+    var buddyDetailLoading by mutableStateOf(false)
+    private set
+
+    /** 搭子的日常（点开头像进主页时一起拉） */
+    var buddyMoments by mutableStateOf<org.json.JSONArray?>(null)
+        private set
+
+    /** 共同自习：coStudy / pending / outgoing */
+    var coStudyHome by mutableStateOf<org.json.JSONObject?>(null)
+        private set
+    var coStudyLoading by mutableStateOf(false)
+        private set
+
+    fun loadCoStudy() {
+        if (!loggedIn) return
+        coStudyLoading = true
+        viewModelScope.launch {
+            try {
+                coStudyHome = withContext(Dispatchers.IO) { remote.fetchCoStudyHome() }
+            } catch (_: Exception) {
+                // 拉不到就保持原样
+            } finally {
+                coStudyLoading = false
+            }
+        }
+    }
+
+    fun openBuddyDetail(userId: String) {
+        buddyDetailLoading = true
+        buddyDetail = null
+        buddyMoments = null
+        viewModelScope.launch {
+            try {
+                buddyDetail = withContext(Dispatchers.IO) { remote.buddyDetail(userId) }
+                buddyMoments = runCatching {
+                    withContext(Dispatchers.IO) { remote.buddyMoments(userId) }
+                }.getOrNull()
+            } catch (e: Exception) {
+                toastMsg = e.message ?: "读取详情失败"
+            } finally {
+                buddyDetailLoading = false
+            }
+        }
+    }
+
+    fun closeBuddyDetail() {
+        buddyDetail = null
+        buddyMoments = null
+    }
+
+    /** 邀请对方一起自习 */
+    fun inviteCoStudy(userId: String) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { remote.inviteCoStudy(userId) }
+                toastMsg = "已邀请对方一起自习，等对方回应"
+                loadCoStudy()
+            } catch (e: Exception) {
+                toastMsg = e.message ?: "邀请失败"
+            }
+        }
+    }
+
+    /** 回应共同自习邀请 */
+    fun respondCoStudy(userId: String, inviteId: String, accept: Boolean) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { remote.respondCoStudy(userId, inviteId, accept) }
+                toastMsg = if (accept) "已开始共同自习" else "已婉拒"
+                buddies = remote.fetchBuddies()
+                loadCoStudy()
+            } catch (e: Exception) {
+                toastMsg = e.message ?: "操作失败"
+            }
+        }
+    }
+
+    /** 结束共同自习 */
+    fun endCoStudy(userId: String, inviteId: String) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { remote.endCoStudy(userId, inviteId) }
+                toastMsg = "共同自习结束"
+                buddies = remote.fetchBuddies()
+                loadCoStudy()
+            } catch (e: Exception) {
+                toastMsg = e.message ?: "操作失败"
+            }
+        }
+    }
+
+    /** 我的搭子码（6 位）；空 = 还没拉到 */
+    val myBuddyCode: String get() = buddies.code
+
+    /** 复制到剪贴板（提示一下） */
+    fun copyBuddyCode() {
+        val code = buddies.code
+        if (code.isBlank()) return
+        runCatching {
+            val cm = getApplication<android.app.Application>()
+                .getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("搭子码", code))
+        }
+        toastMsg = "已复制搭子码 $code"
+    }
+
     /* ---------------- 编辑资料 ---------------- */
 
     var profileSaving by mutableStateOf(false)
@@ -820,6 +1089,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                     this@AppVm.nickname = p.nickname
                     store.setSetting("nickname", p.nickname)
                 }
+                // 我的页里的搭子名字用的是云端快照，改完刷新一下
+                buddies = remote.fetchBuddies()
                 onDone()
             } catch (e: Exception) {
                 profileSaveError = e.message ?: "保存失败"
@@ -829,6 +1100,101 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /* ---------------- 搭子聊天 ---------------- */
+
+    /** 当前会话的消息（按时间正序） */
+    var messages by mutableStateOf<List<Message>>(emptyList())
+        private set
+    var chatLoading by mutableStateOf(false)
+        private set
+    var chatSending by mutableStateOf(false)
+        private set
+    var chatError by mutableStateOf<String?>(null)
+
+    /** 当前会话对应的对方 user id，用于丢弃串台的结果 */
+    private var chatPeer: String = ""
+
+    fun openChat(peerUserId: String) {
+        if (peerUserId.isBlank()) {
+            chatError = "找不到对方的账号"
+            return
+        }
+        chatPeer = peerUserId
+        messages = emptyList()
+        chatError = null
+        loadMessages()
+    }
+
+    fun loadMessages() {
+        val peer = chatPeer
+        if (peer.isBlank() || chatLoading) return
+        chatLoading = true
+        viewModelScope.launch {
+            try {
+                val page = remote.fetchMessages(peer)
+                // 期间如果切到别的会话，丢弃这次结果
+                if (peer == chatPeer) messages = page.messages
+            } catch (e: Exception) {
+                if (peer == chatPeer) chatError = e.message ?: "读不到消息"
+            } finally {
+                chatLoading = false
+            }
+        }
+    }
+
+    /**
+     * 发一条消息。
+     * 成功后列表直接换成服务端返回的，不用再拉一次。
+     */
+    fun sendMessage(text: String, onSent: () -> Unit = {}) {
+        val peer = chatPeer
+        val body = text.trim()
+        if (peer.isBlank() || chatSending) return
+        ChatRules.check(body)?.let { msg ->
+            chatError = msg
+            return
+        }
+
+        chatSending = true
+        chatError = null
+        viewModelScope.launch {
+            try {
+                val page = remote.sendMessage(peer, body)
+                if (peer == chatPeer) {
+                    messages = page.messages
+                    onSent()
+                }
+                // 顺带刷新搭子列表，让"最后一条消息"预览同步
+                buddies = runCatching { remote.fetchBuddies() }.getOrDefault(buddies)
+            } catch (e: Exception) {
+                if (peer == chatPeer) chatError = e.message ?: "发送失败"
+            } finally {
+                chatSending = false
+            }
+        }
+    }
+
+    /** 拍一拍中，防重复点击 */
+    var nudging by mutableStateOf(false)
+        private set
+
+    /** 拍一拍（聊天里双击头像触发） */
+    fun nudgeBuddy(userId: String, kind: String = "poke") {
+        if (userId.isBlank() || nudging) return
+        nudging = true
+        chatError = null
+        viewModelScope.launch {
+            try {
+                val page = withContext(Dispatchers.IO) { remote.nudgeBuddy(userId, kind) }
+                if (userId == chatPeer) messages = page.messages
+                buddies = runCatching { remote.fetchBuddies() }.getOrDefault(buddies)
+            } catch (e: Exception) {
+                chatError = e.message ?: "拍一拍失败"
+            } finally {
+                nudging = false
+            }
+        }
+    }
     /* ---------------- 卷卷对话 ---------------- */
 
     var petChatTurns by mutableStateOf<List<PetTurn>>(emptyList())
