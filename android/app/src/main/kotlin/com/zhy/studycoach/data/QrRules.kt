@@ -46,7 +46,7 @@ object QrRules {
         return if (code != null) {
             code to null
         } else {
-            null to "这不是学习教练的二维码"
+            null to "这不是卷卷伴学的二维码"
         }
     }
 }

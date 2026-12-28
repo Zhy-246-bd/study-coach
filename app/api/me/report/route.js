@@ -200,7 +200,7 @@ function renderReport({ user, stats, settings, memories, plans, summary }) {
 <body>
 <div class="wrap">
   <h1>学习报告</h1>
-  <div class="sub">${esc(name)} · 生成于 ${esc(today)} · 学习教练</div>
+  <div class="sub">${esc(name)} · 生成于 ${esc(today)} · 卷卷伴学</div>
 
   <div class="cards">
     <div class="card"><div class="k">累计学习</div><div class="v">${esc(fmtHours(learning.totalMinutes))}</div></div>
@@ -246,7 +246,7 @@ function renderReport({ user, stats, settings, memories, plans, summary }) {
     ${memBlocks || '<div class="today-line">卷卷还没有记住什么</div>'}
   </div>
 
-  <div class="footer">此报告由学习教练生成 · 原始数据可在设置里用「导出学习记录（JSON）」获取</div>
+  <div class="footer">此报告由卷卷伴学生成 · 原始数据可在设置里用「导出学习记录（JSON）」获取</div>
 </div>
 </body>
 </html>`;

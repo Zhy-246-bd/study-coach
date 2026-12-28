@@ -7,12 +7,12 @@ import StudyBar from './components/study-bar';
 import ThemeBoot from './components/theme-boot';
 
 export const metadata = {
-  title: '学习教练',
+  title: '卷卷伴学',
   description: '输入一个学习目标，生成一份每天都能执行的计划。',
-  applicationName: '学习教练',
+  applicationName: '卷卷伴学',
   appleWebApp: {
     capable: true,
-    title: '学习教练',
+    title: '卷卷伴学',
     statusBarStyle: 'default',
   },
   icons: {

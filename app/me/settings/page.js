@@ -55,7 +55,7 @@ export default async function SettingsPage() {
     {
       href: '/me/settings/about',
       title: '关于',
-      value: '学习教练',
+      value: '卷卷伴学',
     },
   ];
 

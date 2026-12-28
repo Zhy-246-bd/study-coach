@@ -59,9 +59,9 @@ class ReminderMessageTest {
     }
 
     @Test
-    fun `标题始终是学习教练`() {
+    fun `标题始终是卷卷伴学`() {
         for ((done, total) in listOf(0 to 3, 1 to 3, 3 to 3)) {
-            assertEquals("学习教练", ReminderMessage.contentFor(done, total, true).title)
+            assertEquals("卷卷伴学", ReminderMessage.contentFor(done, total, true).title)
         }
     }
 }

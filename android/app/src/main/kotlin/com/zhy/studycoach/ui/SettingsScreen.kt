@@ -233,7 +233,7 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "学习教练 · 数据存在手机本地，同步到云端后可跨设备使用",
+                        "卷卷伴学 · 数据存在手机本地，同步到云端后可跨设备使用",
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),

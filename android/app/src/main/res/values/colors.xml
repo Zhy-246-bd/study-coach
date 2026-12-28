@@ -2,4 +2,5 @@
 <resources>
     <!-- 与 ui/theme/Paper.kt 的 Paper.Bg 对齐（暖白） -->
     <color name="app_bg">#F8F7F4</color>
+    <color name="ic_launcher_bg">#FFFFFF</color>
 </resources>

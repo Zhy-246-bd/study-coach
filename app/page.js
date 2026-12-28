@@ -115,7 +115,7 @@ export default async function Home({ searchParams }) {
   return (
     <div className="wrap">
       <header className="page-head">
-        <h1 className="page-title brand-title">学习教练</h1>
+        <h1 className="page-title brand-title">卷卷伴学</h1>
       </header>
 
       {/* 开始自习：放在最上方，最醒目的入口 */}

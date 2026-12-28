@@ -180,7 +180,7 @@ fun LoginScreen(vm: AppVm) {
             }.getOrDefault("?")
         }
         Text(
-            "v$ver · 学习教练",
+            "v$ver · 卷卷伴学",
             color = inkSoft,
             fontSize = 11.sp,
             modifier = Modifier.padding(top = 16.dp),

@@ -104,7 +104,7 @@ export default async function SettingsSectionPage({ params }) {
 
         {section === 'about' && (
           <>
-            <p className="setting-note">学习教练 · 数据存在账号里，同步到云端后可跨设备使用。</p>
+            <p className="setting-note">卷卷伴学 · 数据存在账号里，同步到云端后可跨设备使用。</p>
           </>
         )}
       </div>

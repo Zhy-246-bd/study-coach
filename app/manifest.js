@@ -1,7 +1,7 @@
 export default function manifest() {
   return {
-    name: '学习教练',
-    short_name: '学习教练',
+    name: '卷卷伴学',
+    short_name: '卷卷伴学',
     description: '把一句学习目标，变成每天能执行的计划。',
     start_url: '/',
     scope: '/',

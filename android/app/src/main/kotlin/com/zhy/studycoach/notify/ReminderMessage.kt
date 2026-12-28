@@ -31,7 +31,7 @@ object ReminderMessage {
         // 没有计划：不打扰
         if (!hasPlan || total <= 0) {
             return Content(
-                title = "学习教练",
+                title = "卷卷伴学",
                 body = "",
                 shouldNotify = false,
             )
@@ -42,21 +42,21 @@ object ReminderMessage {
         return when {
             // 全部完成：给一句肯定，仍然发（相当于鼓励）
             remaining == 0 -> Content(
-                title = "学习教练",
+                title = "卷卷伴学",
                 body = "今天的任务都完成了，休息一下。",
                 shouldNotify = true,
             )
 
             // 一项都没做：语气稍强
             done == 0 -> Content(
-                title = "学习教练",
+                title = "卷卷伴学",
                 body = "今天的 $total 项任务还没开始，现在动起来。",
                 shouldNotify = true,
             )
 
             // 做了一部分：说还剩几项
             else -> Content(
-                title = "学习教练",
+                title = "卷卷伴学",
                 body = "今天还有 $remaining 项没打卡，现在开始还来得及。",
                 shouldNotify = true,
             )

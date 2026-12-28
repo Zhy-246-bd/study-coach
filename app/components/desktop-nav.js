@@ -21,7 +21,7 @@ export default function DesktopNav() {
 
   return (
     <nav className="topnav">
-      <span className="brand">学习教练</span>
+      <span className="brand">卷卷伴学</span>
       <div className="links">
         {LINKS.map((l) => (
           <Link key={l.href} href={l.href} className={l.match(path) ? 'on' : ''}>

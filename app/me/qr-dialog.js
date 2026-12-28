@@ -30,7 +30,7 @@ export default function QrDialog({ svg, code, name }) {
       const png = canvas.toDataURL('image/png');
       const a = document.createElement('a');
       a.href = png;
-      a.download = `学习教练-${code}.png`;
+      a.download = `卷卷伴学-${code}.png`;
       a.click();
       URL.revokeObjectURL(url);
       setSaved('已保存到相册/下载');

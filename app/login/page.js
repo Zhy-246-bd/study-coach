@@ -41,7 +41,7 @@ export default function LoginPage() {
   return (
     <div className="wrap auth-wrap">
       <div className="card auth-card">
-        <h1 className="auth-title">学习教练</h1>
+        <h1 className="auth-title">卷卷伴学</h1>
         <p className="auth-sub">
           {isLogin ? '登录后管理你的学习计划' : '注册一个账号，开始规划'}
         </p>
