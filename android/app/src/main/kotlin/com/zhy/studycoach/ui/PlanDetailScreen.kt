@@ -21,14 +21,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,7 +45,7 @@ import com.zhy.studycoach.data.Task
 /**
  * 计划详情：一份计划完整的日程表。
  *
- * 能改标题、按天增删改任务、按建议或自己选每天学多久、删除整份计划。
+ * 能改标题、按天增删改任务、删除整份计划；想改每天学多久跟卷卷说。
  * 每天可以展开看任务，能直接勾选打卡（和「今天」页共用同一份记录）。
  */
 @Composable
@@ -60,9 +58,6 @@ fun PlanDetailScreen(
     val days = remember(plan.id, vm.version) { vm.store.days(plan) }
     val marks = remember(plan.id, vm.version) { vm.store.marks(plan.id) }
     val today = Store.today()
-
-    // 打开页面就去问一次"每天学多久"的建议
-    LaunchedEffect(plan.id) { vm.loadSuggestion(plan.id) }
 
     // 默认看今天所在的那一天；今天不在计划里就看第一天
     val initialDay = remember(plan.id) {
@@ -168,11 +163,6 @@ fun PlanDetailScreen(
                     }
                 }
             }
-        }
-
-        // ---------- 每天学多久：系统建议 + 自己选 ----------
-        item {
-            LoadAdviceCard(vm, plan)
         }
 
         if (days.isEmpty()) {
@@ -594,155 +584,6 @@ private fun DayRow(
                         modifier = Modifier.height(32.dp),
                     ) { Text("＋ 添加任务", fontSize = 13.sp) }
                 }
-            }
-        }
-    }
-}
-
-/**
- * 「每天学多久」的建议卡片。
- *
- * 数据来自 /api/plans/:id/suggest-load —— 服务端按真实打卡记录算，
- * 有时还会让 AI 解释理由。用户可以按建议调整，也可以自己选一个时长。
- */
-@Composable
-private fun LoadAdviceCard(vm: AppVm, plan: PlanRecord) {
-    var appliedMsg by remember(plan.id) { mutableStateOf<String?>(null) }
-    var expandedFacts by remember(plan.id) { mutableStateOf(false) }
-
-    val s = vm.loadSuggestion
-
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("每天学多久", fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodyLarge)
-                Spacer(Modifier.weight(1f))
-                if (s != null && s.currentHours > 0) {
-                    Text(
-                        "现在约 ${fmtHours(s.currentHours)} 小时",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            when {
-                vm.loadSuggestLoading && s == null -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp)
-                    Spacer(Modifier.size(8.dp))
-                    Text("正在看你的打卡记录…", style = MaterialTheme.typography.bodySmall)
-                }
-
-                s == null -> Text(
-                    "没算出来建议，可以自己选一个时间。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                !s.enough -> Text(
-                    s.reason.ifBlank { "数据还不够，先按现在的安排走。" },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                else -> {
-                    // 建议多少
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text("建议改成 ", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "${fmtHours(s.hours)} 小时",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        if (s.currentHours > 0) {
-                            Text(
-                                "（现在 ${fmtHours(s.currentHours)} 小时）",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-
-                    if (s.reason.isNotBlank()) {
-                        Text(
-                            s.reason,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                    }
-
-                    // 依据的数字，默认收起
-                    Text(
-                        if (expandedFacts) "收起依据" else "看依据",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .padding(top = 8.dp)
-                            .clickable { expandedFacts = !expandedFacts },
-                    )
-                    if (expandedFacts) {
-                        Text(
-                            "最近 7 天到期 ${s.due} 项 · 完成 ${s.done} 项 · 完成率 ${s.rate}%" +
-                                (if (s.daysMissed > 0) " · 连续 ${s.daysMissed} 天没动" else "") +
-                                " · 还剩 ${s.daysLeft} 天",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
-
-                    if (!s.isSameAsNow) {
-                        Button(
-                            enabled = !vm.loadApplying,
-                            onClick = {
-                                vm.applySuggestion(plan.id, s.load) { ok ->
-                                    appliedMsg = if (ok) {
-                                        "已调整，日程会同步更新。"
-                                    } else {
-                                        vm.loadApplyError
-                                    }
-                                    if (ok) vm.loadSuggestion(plan.id, force = true)
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                        ) {
-                            Text(
-                                if (vm.loadApplying) "调整中…"
-                                else "按建议改成 ${fmtHours(s.hours)} 小时",
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 想改每天学多久：直接跟卷卷说，这里不再放手动按钮
-            Text(
-                "想改每天学多久，直接跟卷卷说，比如「每天学 1 小时」。",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-
-            appliedMsg?.let { msg ->
-                Text(
-                    msg,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-
-            vm.loadApplyError?.takeIf { appliedMsg == null }?.let { err ->
-                Text(
-                    err,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
             }
         }
     }

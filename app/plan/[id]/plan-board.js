@@ -21,13 +21,6 @@ const NEXT = {
   done: 'none',
 };
 
-function levelName(load) {
-  const v = Number(load) || 1;
-  if (v <= 0.75) return '轻松';
-  if (v <= 1.1) return '标准';
-  return '加强';
-}
-
 function todayISO() {
   const d = new Date();
   const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
@@ -88,37 +81,9 @@ export default function PlanBoard({ planId, plan: rawPlan, initialCheckins, init
   });
   const [generating, setGenerating] = useState(false);
   const [reportError, setReportError] = useState('');
-  const hourDays = plan.days.filter(
-    (d) => !d.disabled && d.date >= todayISO() && (d.tasks?.length || 0) > 0,
-  );
-  const fallbackDays = plan.days.filter((d) => !d.disabled);
-  const baseDays = hourDays.length ? hourDays : fallbackDays;
-  const avgHours = baseDays.length
-    ? Math.round(
-        (baseDays.reduce((s, d) => s + (Number(d.used_hours ?? d.capacity_hours) || 0), 0) /
-          baseDays.length) *
-          10,
-      ) / 10
-    : 0;
-  const [applying, setApplying] = useState(false);
-  const [applyMsg, setApplyMsg] = useState('');
-
-  useEffect(() => {
-    try {
-      const msg = sessionStorage.getItem('apply_msg');
-      if (msg) {
-        setApplyMsg(msg);
-        sessionStorage.removeItem('apply_msg');
-      }
-    } catch { /* 忽略 */ }
-  }, []);
   const [applyError, setApplyError] = useState('');
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(plan.goal.title || '');
-
-  // ---- 每天学多久的建议 ----
-  const [suggest, setSuggest] = useState(null);
-  const [suggestLoading, setSuggestLoading] = useState(true);
 
   const total = useMemo(
     () => plan.days.reduce((s, d) => s + d.tasks.length, 0),
@@ -129,36 +94,6 @@ export default function PlanBoard({ planId, plan: rawPlan, initialCheckins, init
     () => Object.values(marks).filter((s) => s === 'done').length,
     [marks],
   );
-
-  // 打开页面就去算一次建议；打卡数变了重算
-  // 注意：这里必须写在 done 定义之后，否则会报
-  // "Cannot access 'H' before initialization"
-  useEffect(() => {
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      (async () => {
-        if (cancelled) return;
-        setSuggestLoading(true);
-        try {
-          const r = await fetch(`/api/plans/${planId}/suggest-load`, {
-            credentials: 'include',
-            cache: 'no-store',
-          });
-          const j = await r.json();
-          if (cancelled) return;
-          setSuggest(r.ok ? j : null);
-        } catch {
-          if (!cancelled) setSuggest(null);
-        } finally {
-          if (!cancelled) setSuggestLoading(false);
-        }
-      })();
-    }, 300);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [planId, done]);
 
   async function cycle(day, index, task) {
     const key = `${day.date}#${index}`;
@@ -248,35 +183,6 @@ export default function PlanBoard({ planId, plan: rawPlan, initialCheckins, init
 
   const percent = total ? Math.round((done / total) * 100) : 0;
   const current = reports[week];
-
-  async function applyAdjustment(factor, load) {
-    const ok = window.confirm(
-      load
-        ? `把每日任务量设为「${levelName(load)}」？今天起的安排会重排，已打卡的天保持不动。`
-        : `任务量 ×${factor} 会重排今天之后的计划，已打卡的天保持不动。继续？`,
-    );
-    if (!ok) return;
-
-    setApplying(true);
-    setApplyError('');
-
-    try {
-      const res = await postJSON(`/api/plans/${planId}/apply`, load ? { load } : { factor });
-      try {
-        sessionStorage.setItem(
-          'apply_msg',
-          res.tomorrow
-            ? `已调整：${res.from_date} 起 每天约 ${res.tomorrow.hours} 小时（那天 ${res.tomorrow.tasks} 项）`
-            : `已调整：从 ${res.from_date} 起生效`,
-        );
-      } catch { /* 忽略 */ }
-      // 让服务端重新渲染，拿到新计划
-      window.location.reload();
-    } catch (err) {
-      setApplyError(err.message);
-      setApplying(false);
-    }
-  }
 
   async function saveTitle() {
     const title = titleDraft.trim();
@@ -410,7 +316,7 @@ export default function PlanBoard({ planId, plan: rawPlan, initialCheckins, init
         </p>
       </header>
 
-      <div className="card" id="adjust">{applyMsg && <div className="apply-msg">{applyMsg}</div>}
+      <div className="card" id="adjust">
         <div className="progress"><div style={{ width: `${percent}%` }} /></div>
         <p className="progress-text">已完成 <b>{done}</b> / {total} · {percent}%</p>
         <div className="stats" style={{ marginTop: '12px' }}>
@@ -504,65 +410,6 @@ export default function PlanBoard({ planId, plan: rawPlan, initialCheckins, init
           {reportError && <div className="error-inline">{reportError}</div>}
         </div>
 
-        {/* 每天学多久：先给系统建议，也可以自己选 */}
-        <div className="load-box">
-          <div className="load-head">
-            <b>每天学多久</b>
-            <span className="muted">现在约 {suggest?.current?.hours ?? avgHours} 小时</span>
-          </div>
-
-          {suggestLoading && (
-            <div className="load-suggest loading">
-              <span className="spin" /> 正在看你的打卡记录…
-            </div>
-          )}
-
-          {!suggestLoading && suggest && (
-            <div className={`load-suggest ${suggest.enough ? '' : 'empty'}`}>
-              {suggest.enough ? (
-                <>
-                  <div className="load-suggest-line">
-                    建议改成 <b>{suggest.hours} 小时</b>
-                    <span className="muted">
-                      （现在 {suggest.current.hours} 小时）
-                    </span>
-                  </div>
-                  <div className="load-reason">{suggest.reason}</div>
-                  <div className="load-facts">
-                    <span>最近 7 天到期 {suggest.stats.due} 项</span>
-                    <span>完成 {suggest.stats.done} 项</span>
-                    <span>完成率 {suggest.stats.rate}%</span>
-                    {suggest.stats.daysMissed > 0 && (
-                      <span className="warn">连续 {suggest.stats.daysMissed} 天没动</span>
-                    )}
-                    <span>还剩 {suggest.stats.daysLeft} 天</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="primary load-accept"
-                    disabled={applying}
-                    onClick={() => applyAdjustment(null, suggest.load)}
-                  >
-                    {applying ? '重排中…' : `按建议改成 ${suggest.hours} 小时`}
-                  </button>
-                </>
-              ) : (
-                <div className="load-reason">{suggest.reason}</div>
-              )}
-            </div>
-          )}
-
-          {!suggestLoading && !suggest && (
-            <div className="load-suggest empty">
-              <div className="load-reason">没算出来建议，可以直接跟卷卷说「每天学 1 小时」。</div>
-            </div>
-          )}
-
-          <p className="muted" style={{ marginTop: '10px' }}>
-            想改每天学多久，直接跟卷卷说，比如「每天学 1 小时」。
-          </p>
-        </div>
-
         {applyError && <div className="error-inline">{applyError}</div>}
 
         {plan.applied?.length > 0 && (
@@ -612,7 +459,7 @@ export default function PlanBoard({ planId, plan: rawPlan, initialCheckins, init
       </div>
 
       <p className="muted" style={{ marginTop: '20px' }}>
-        点任务前的按钮：未做 ⇄ 完成；每项右边可以改/删，每天下面可以加任务。想改每天学多久，用上面的「每天学多久」。</p>
+        点任务前的按钮：未做 ⇄ 完成；每项右边可以改/删，每天下面可以加任务。</p>
     </div>
   );
 }
