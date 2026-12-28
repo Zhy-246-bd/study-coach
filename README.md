@@ -1,4 +1,4 @@
-# 学习教练 · AI 学习计划助手
+# 卷卷伴学 · AI 学习计划助手
 
 **在线地址：https://tubular-jelly-6d64c4.netlify.app**
 
@@ -164,6 +164,6 @@ netlify deploy --build --prod
 |---|---|
 | 作品说明文档 | `docs/交付/作品说明文档.docx`（含 9 张界面截图，1.4MB） / `docs/交付/作品说明文档.md` |
 | AI 使用说明 | `docs/交付/AI使用说明.docx` / `docs/交付/AI使用说明.md` |
-| 安装包 | `android/app/build/outputs/apk/debug/app-debug.apk`（74MB） |
-| 源码 | https://github.com/Zhy-246-bd/study-coach （63 次提交，9 轮迭代） |
+| 安装包 | `android/app/build/outputs/apk/debug/app-debug.apk`（约 67MB；v2.7 应用名「卷卷伴学」，图标为卷卷） |
+| 源码 | https://github.com/Zhy-246-bd/study-coach （109 次提交，9 轮主要迭代 + 最终验收） |
 | 演示视频 | 本人录制，见提交包 |

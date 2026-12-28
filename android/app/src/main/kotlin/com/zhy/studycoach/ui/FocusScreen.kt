@@ -20,6 +20,9 @@ import androidx.compose.ui.unit.sp
 import com.zhy.studycoach.data.FocusSessionMath
 import com.zhy.studycoach.data.Task
 import com.zhy.studycoach.ui.theme.Paper
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /** 专注页可选的背景（都是极淡的暖白渐变，不抢文字） */
 private data class FocusBg(val key: String, val label: String, val top: Long, val mid: Long, val low: Long)
@@ -29,6 +32,8 @@ private val FOCUS_BGS = listOf(
     FocusBg("warm", "暖米", 0xFFFBF6EE, 0xFFF4EEE4, 0xFFECE5D8),
     FocusBg("indigo", "夜空", 0xFF2A2F2B, 0xFF232A25, 0xFF1C221E),
 )
+
+private val CLOCK_FMT = DateTimeFormatter.ofPattern("HH:mm")
 
 /**
  * 专注自习页。
@@ -50,6 +55,17 @@ fun FocusScreen(
     val bg = FOCUS_BGS.firstOrNull { it.key == bgKey } ?: FOCUS_BGS[0]
 
     val now = vm.clock
+    // 左上角是当前时间：用本地时区，并在专注页停留时也持续刷新（不依赖计时会话）
+    var clockNow by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            clockNow = System.currentTimeMillis()
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    val localClock = remember(clockNow / 60_000) {
+        Instant.ofEpochMilli(clockNow).atZone(ZoneId.systemDefault()).format(CLOCK_FMT)
+    }
     val elapsedMs = session?.elapsedMs(now) ?: 0L
     val mm = (elapsedMs / 60000).toInt()
     val ss = ((elapsedMs / 1000) % 60).toInt()
@@ -91,7 +107,7 @@ fun FocusScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    String.format("%02d:%02d", (now / 3600000 % 24).toInt(), (now / 60000 % 60).toInt()),
+                    localClock,
                     fontSize = 28.sp,
                     fontWeight = FontWeight.Light,
                     color = ink,
