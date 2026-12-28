@@ -364,6 +364,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     var settings by mutableStateOf(loadSettingsFromStore())
         private set
 
+    /** 设置本地修改版本：防止切换外观时旧请求/旧轮询回来把新主题覆盖掉 */
+    private var settingsEditSeq = 0
+
     /** 设置改完那一刻的云端同步结果（给设置页显示"已保存"） */
     var settingsSyncMsg by mutableStateOf<String?>(null)
 
@@ -414,6 +417,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
      */
     fun updateSettings(transform: (com.zhy.studycoach.data.AppSettings) -> com.zhy.studycoach.data.AppSettings) {
         val next = transform(settings)
+        val editSeq = ++settingsEditSeq
         val remindChanged = next.remindTime != settings.remindTime
         settings = next
         persistSettingsLocally(next)
@@ -431,15 +435,19 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             try {
                 val body = next.toCloudJson()
                 val s = withContext(Dispatchers.IO) { remote.updateSettings(body) }
-                settingsSyncMsg = "已保存"
-                // 云端可能归一化过（比如小数位），以云端为准
-                if (s.length() > 0) {
-                    val fromCloud = com.zhy.studycoach.data.appSettingsFromJson(s)
-                    settings = fromCloud
-                    persistSettingsLocally(fromCloud)
+                if (settingsEditSeq == editSeq) {
+                    settingsSyncMsg = "已保存"
+                    // 云端可能归一化过（比如小数位），以云端为准
+                    if (s.length() > 0) {
+                        val fromCloud = com.zhy.studycoach.data.appSettingsFromJson(s)
+                        settings = fromCloud
+                        persistSettingsLocally(fromCloud)
+                    }
                 }
             } catch (e: Exception) {
-                settingsSyncMsg = "已存本地，云端同步失败：${e.message?.take(40) ?: ""}"
+                if (settingsEditSeq == editSeq) {
+                    settingsSyncMsg = "已存本地，云端同步失败：${e.message?.take(40) ?: ""}"
+                }
             }
             version += 1
         }
@@ -448,10 +456,12 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     /** 从云端拉一次设置（登录后 / 打开设置页时） */
     fun pullSettings() {
         if (!loggedIn) return
+        val seqAtStart = settingsEditSeq
         viewModelScope.launch {
             try {
                 val s = withContext(Dispatchers.IO) { remote.fetchSettings() }
-                if (s.length() > 0) {
+                // 如果拉取期间用户刚切换了外观，这个旧结果不能盖掉刚点的主题
+                if (s.length() > 0 && settingsEditSeq == seqAtStart) {
                     val fromCloud = com.zhy.studycoach.data.appSettingsFromJson(s)
                     settings = fromCloud
                     persistSettingsLocally(fromCloud)
@@ -1972,6 +1982,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
         // 设置也先恢复默认，随后 App 会从云端拉新账号的设置
         val freshSettings = com.zhy.studycoach.data.AppSettings()
+        settingsEditSeq += 1
         settings = freshSettings
         persistSettingsLocally(freshSettings)
         settingsSyncMsg = null

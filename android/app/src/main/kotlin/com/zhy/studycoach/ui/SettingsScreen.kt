@@ -57,15 +57,6 @@ fun SettingsScreen(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        vm.settingsSyncMsg?.takeIf { it.isNotBlank() }?.let { m ->
-            Text(
-                m,
-                fontSize = 13.sp,
-                color = if (m.contains("失败")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(bottom = 4.dp),
-            )
-        }
-
         if (section == null) {
             // ===== 设置首页：每个功能一个入口 =====
             SettingsCard {
@@ -240,6 +231,15 @@ fun SettingsScreen(
                     )
                 }
             }
+        }
+        // 同步提示放在底部，避免切换深浅色时顶部“已保存”突然出现把选项按钮挤下去
+        vm.settingsSyncMsg?.takeIf { it.isNotBlank() }?.let { m ->
+            Text(
+                m,
+                fontSize = 13.sp,
+                color = if (m.contains("失败")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+            )
         }
         Spacer(Modifier.height(24.dp))
     }

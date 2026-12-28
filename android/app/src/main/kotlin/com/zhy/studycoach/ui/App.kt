@@ -188,8 +188,9 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
                 }
             },
         ) { pad ->
-            // imePadding：键盘弹出时整体上移，避免输入框/按钮被盖住
-            Box(Modifier.padding(pad).imePadding()) {
+            // 键盘已由系统 adjustResize 收缩窗口；这里不再重复 imePadding，
+            // 否则输入框会被顶到屏幕中间，下方空出一大块。
+            Box(Modifier.padding(pad)) {
                 when (tab) {
                     0 -> TodayScreen(
                         vm = vm,

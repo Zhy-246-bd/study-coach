@@ -218,7 +218,9 @@ fun PetChatScreen(vm: AppVm) {
         }
 
         // ---------- 输入区 ----------
-        Column(Modifier.fillMaxWidth().imePadding()) {
+        // 主界面外层的 Box 已经统一处理键盘 imePadding，这里不能再加一次，
+        // 否则输入框会被键盘顶到屏幕中间（上面空出一大块）。
+        Column(Modifier.fillMaxWidth()) {
             // 发课件 + 建计划进度
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
