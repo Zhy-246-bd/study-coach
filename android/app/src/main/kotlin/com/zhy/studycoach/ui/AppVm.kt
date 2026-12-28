@@ -1847,12 +1847,98 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 换账号 / 退出时清掉和账号绑定的内存数据。
+     *
+     * 之前只清了本地计划，资料、统计数据、搭子列表、聊天记录、
+     * 卷卷记忆这些都还留在内存里，注册新账号后就会看到上一个账号的内容。
+     */
+    private fun clearAccountScopedState() {
+        profile = null
+        profileLoading = false
+        profileError = null
+        profileStats = null
+        profileStatsLoading = false
+        profileStatsError = null
+        profileSaving = false
+        profileSaveError = null
+
+        memories = emptyList()
+        memoryLoading = false
+        memoryToast = null
+
+        buddies = BuddyList()
+        buddiesLoading = false
+        buddiesError = null
+        busyBuddyId = null
+        buddyDetail = null
+        buddyDetailLoading = false
+        coStudyHome = null
+        coStudyLoading = false
+
+        messages = emptyList()
+        chatLoading = false
+        chatSending = false
+        chatError = null
+        chatPeer = ""
+
+        petChatTurns = emptyList()
+        petChatSending = false
+        petChatError = null
+        petChatPending = null
+        petChatDraftNotice = null
+        pendingAction = null
+        pendingPlanId = null
+        planDraft = null
+
+        pet = null
+        petLoading = false
+        petError = null
+        petLine = null
+        petOpen = false
+        petExpanded = false
+
+        advice = null
+        adviceLoading = false
+        adviceError = null
+        loadSuggestion = null
+        suggestFor = null
+        loadSuggestLoading = false
+        loadApplyError = null
+        loadApplying = false
+
+        pendingChange = null
+        changeBusy = false
+        changeMessage = null
+        undoable = null
+
+        lastSync = null
+        pendingSyncCount = 0
+        toastMsg = null
+
+        // 本地缓存里属于账号的内容也一起清掉
+        nickname = "同学"
+        store.setSetting("nickname", "同学")
+        store.setSetting("current_plan", "")
+        store.setSetting("last_plan", "")
+        store.setSetting("advice_hidden_date", "")
+        store.setSetting("nudge_day", "")
+        store.setSetting("nudge_said", "")
+
+        // 设置也先恢复默认，随后 App 会从云端拉新账号的设置
+        val freshSettings = com.zhy.studycoach.data.AppSettings()
+        settings = freshSettings
+        persistSettingsLocally(freshSettings)
+        settingsSyncMsg = null
+    }
+
     fun logout() {
         viewModelScope.launch { runCatching { remote.logoutRemote() } }
         loggedIn = false
         // 退出后清掉本地缓存，别让下一个登录的人看到上一个人的计划
         store.clearAllPlans()
         selectedId = null
+        clearAccountScopedState()
         refresh()
     }
 
@@ -1867,8 +1953,13 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 loggedIn = true
                 // 换账号后本地还是上一个账号的数据，先清空再拉新的
                 store.clearAllPlans()
+                clearAccountScopedState()
                 selectedId = null
                 refresh()
+                loadProfile(force = true)
+                loadBuddies()
+                loadCoStudy()
+                loadProfileStats()
                 // 登录后立刻从云端拉计划，用户在网页建的东西这里马上就看得见
                 syncAll(silent = true)
             } catch (e: Exception) {
@@ -1888,8 +1979,13 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 remote.register(phone, password)
                 loggedIn = true
                 store.clearAllPlans()
+                clearAccountScopedState()
                 selectedId = null
                 refresh()
+                loadProfile(force = true)
+                loadBuddies()
+                loadCoStudy()
+                loadProfileStats()
                 syncAll(silent = true)
             } catch (e: Exception) {
                 error = e.message ?: "注册失败"
