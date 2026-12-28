@@ -1,6 +1,6 @@
 package com.zhy.studycoach.data
 
-/** 云端计划列表里的一项（只有元数据，不含任务明细） */
+/** 云端计划列表里的一项（通常会带详情和打卡；旧接口时只有元数据） */
 data class CloudPlanMeta(
     val id: String,
     val title: String,
@@ -9,6 +9,12 @@ data class CloudPlanMeta(
     val createdAt: String,
     /** 云端是否已归档（跟着账号走，换设备/重登也保留） */
     val archived: Boolean = false,
+    /** 列表接口一次带回的完整计划 JSON（旧服务端没有这个字段） */
+    val planJson: String = "",
+    /** 列表接口一次带回的打卡记录 */
+    val checkins: List<CloudCheckin> = emptyList(),
+    /** 列表接口是否已经带了 plan + checkins，可以免去逐份详情请求 */
+    val hasDetail: Boolean = false,
 )
 
 /** 云端单条打卡 */

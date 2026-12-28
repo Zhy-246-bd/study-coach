@@ -6,8 +6,8 @@ package com.zhy.studycoach.data
  * 设计目标是「两端看到同一份数据」，同时网络不好时不卡界面：
  *
  *   1. 先补推：把上次没推成功的打卡推上去
- *   2. 再拉列表：拿到云端所有计划的 id / 标题 / 日期
- *   3. 逐份拉详情：本地缺的、或云端更新过的，拉完整内容覆盖本地
+ *   2. 再拉列表：一次拿到云端所有计划的元数据（新服务端同时带 plan + checkins）
+ *   3. 写详情：优先用列表接口一次带回的详情；旧服务端才逐份拉详情
  *   4. 清理：云端已删的计划，本地也删
  *
  * 冲突处理：
@@ -78,7 +78,17 @@ class Syncer(
 
         for (meta in cloudList) {
             try {
-                val detail = remote.cloudPlanDetail(meta.id)
+                // 列表接口已经带详情时直接用；旧服务端 / 缺字段时才回退逐份拉。
+                val detail = if (meta.hasDetail && meta.planJson.isNotBlank()) {
+                    CloudPlanDetail(
+                        id = meta.id,
+                        title = meta.title,
+                        planJson = meta.planJson,
+                        checkins = meta.checkins,
+                    )
+                } else {
+                    remote.cloudPlanDetail(meta.id)
+                }
 
                 val isNew = store.upsertPlanFromCloud(
                     id = meta.id,

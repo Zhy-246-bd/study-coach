@@ -544,13 +544,31 @@ class Remote(private val context: Context) {
      * 用来判断本地有哪些要新增、哪些要更新、哪些该删。
      */
     suspend fun cloudPlanList(): List<CloudPlanMeta> = withContext(Dispatchers.IO) {
-        val o = request("/api/plans")
+        // detail=1 让服务端一次把完整计划 + 打卡打包返回，登录同步只发一个请求；
+        // 老服务端没有 checkins 字段时 hasDetail=false，Syncer 会自动退回逐份拉详情。
+        val o = request("/api/plans?detail=1")
         val arr = o.optJSONArray("plans") ?: return@withContext emptyList()
         buildList {
             for (i in 0 until arr.length()) {
                 val p = arr.optJSONObject(i) ?: continue
                 val id = p.str("id")
                 if (id.isBlank()) continue
+                val hasDetail = p.has("checkins") && p.has("plan")
+                val checkins = if (!hasDetail) emptyList() else buildList {
+                    val cArr = p.optJSONArray("checkins") ?: return@buildList
+                    for (j in 0 until cArr.length()) {
+                        val c = cArr.optJSONObject(j) ?: continue
+                        val date = c.str("date")
+                        if (date.isBlank()) continue
+                        add(
+                            CloudCheckin(
+                                date = date,
+                                taskIndex = c.optInt("index", -1),
+                                status = c.str("status"),
+                            ),
+                        )
+                    }
+                }
                 add(
                     CloudPlanMeta(
                         id = id,
@@ -559,6 +577,9 @@ class Remote(private val context: Context) {
                         totalDays = p.optInt("total_days"),
                         createdAt = p.str("created_at"),
                         archived = !p.isNull("archived_at") && p.optString("archived_at").isNotBlank(),
+                        planJson = if (hasDetail) p.optString("plan") else "",
+                        checkins = checkins,
+                        hasDetail = hasDetail,
                     ),
                 )
             }
