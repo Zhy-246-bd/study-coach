@@ -2,7 +2,6 @@ package com.zhy.studycoach.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -26,7 +24,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -722,53 +719,13 @@ private fun LoadAdviceCard(vm: AppVm, plan: PlanRecord) {
                 }
             }
 
-            // 自己选每天学多久（没有建议 / 建议和现在一样时也能改）
-            if (s != null && s.currentHours > 0) {
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    "我自己选时间",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
-                )
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf(0.5, 1.0, 1.5, 2.0, 3.0).forEach { h ->
-                        val on = kotlin.math.abs(s.currentHours - h) < 0.15
-                        OutlinedButton(
-                            enabled = !vm.loadApplying,
-                            onClick = {
-                                val next = Math.round(s.currentLoad * (h / s.currentHours) * 10) / 10.0
-                                val clamped = next.coerceIn(0.1, 1.6)
-                                vm.applySuggestion(plan.id, clamped) { ok ->
-                                    appliedMsg = if (ok) {
-                                        "已调整，日程会同步更新。"
-                                    } else {
-                                        vm.loadApplyError
-                                    }
-                                    if (ok) vm.loadSuggestion(plan.id, force = true)
-                                }
-                            },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                            modifier = Modifier.height(34.dp),
-                        ) {
-                            Text(
-                                "${fmtHours(h)} 小时",
-                                fontSize = 12.sp,
-                                color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                }
-                Text(
-                    "选一个每天真正拿得出来的时间，剩余的天会按这个量重排。",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
+            // 想改每天学多久：直接跟卷卷说，这里不再放手动按钮
+            Text(
+                "想改每天学多久，直接跟卷卷说，比如「每天学 1 小时」。",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 10.dp),
+            )
 
             appliedMsg?.let { msg ->
                 Text(

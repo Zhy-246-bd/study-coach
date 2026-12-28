@@ -16,8 +16,6 @@ const view = (s) => (s === 'done' ? 'done' : 'none');
 
 // 点一下：未做 ⇄ 完成
 /** 自己选时间时的候选（小时） */
-const HOUR_PRESETS = [0.5, 1, 1.5, 2, 3];
-
 const NEXT = {
   none: 'done',
   done: 'none',
@@ -90,8 +88,18 @@ export default function PlanBoard({ planId, plan: rawPlan, initialCheckins, init
   });
   const [generating, setGenerating] = useState(false);
   const [reportError, setReportError] = useState('');
-  const activeDays = plan.days.filter((d) => !d.disabled).length || 1;
-  const avgHours = Math.round(((plan.stats?.total_capacity || 0) / activeDays) * 10) / 10;
+  const hourDays = plan.days.filter(
+    (d) => !d.disabled && d.date >= todayISO() && (d.tasks?.length || 0) > 0,
+  );
+  const fallbackDays = plan.days.filter((d) => !d.disabled);
+  const baseDays = hourDays.length ? hourDays : fallbackDays;
+  const avgHours = baseDays.length
+    ? Math.round(
+        (baseDays.reduce((s, d) => s + (Number(d.used_hours ?? d.capacity_hours) || 0), 0) /
+          baseDays.length) *
+          10,
+      ) / 10
+    : 0;
   const [applying, setApplying] = useState(false);
   const [applyMsg, setApplyMsg] = useState('');
 
@@ -111,25 +119,6 @@ export default function PlanBoard({ planId, plan: rawPlan, initialCheckins, init
   // ---- 每天学多久的建议 ----
   const [suggest, setSuggest] = useState(null);
   const [suggestLoading, setSuggestLoading] = useState(true);
-
-  /**
-   * 按"每天几小时"调整。
-   *
-   * 服务端只认 load 倍数，所以这里把目标小时数换算成倍数：
-   *   新 load = 旧 load × (目标小时 / 现在小时)
-   */
-  async function applyHours(targetHours) {
-    const curHours = avgHours || 0;
-    const curLoad = Number(plan.load_factor) || 1;
-
-    if (curHours <= 0) {
-      setApplyError('还没排任务，算不了小时数');
-      return;
-    }
-
-    const nextLoad = Math.round(curLoad * (targetHours / curHours) * 10) / 10;
-    await applyAdjustment(null, Math.max(0.1, Math.min(1.6, nextLoad)));
-  }
 
   const total = useMemo(
     () => plan.days.reduce((s, d) => s + d.tasks.length, 0),
@@ -519,7 +508,7 @@ export default function PlanBoard({ planId, plan: rawPlan, initialCheckins, init
         <div className="load-box">
           <div className="load-head">
             <b>每天学多久</b>
-            <span className="muted">现在约 {avgHours} 小时</span>
+            <span className="muted">现在约 {suggest?.current?.hours ?? avgHours} 小时</span>
           </div>
 
           {suggestLoading && (
@@ -565,29 +554,13 @@ export default function PlanBoard({ planId, plan: rawPlan, initialCheckins, init
 
           {!suggestLoading && !suggest && (
             <div className="load-suggest empty">
-              <div className="load-reason">没算出来建议，可以自己选一个。</div>
+              <div className="load-reason">没算出来建议，可以直接跟卷卷说「每天学 1 小时」。</div>
             </div>
           )}
 
-          <details className="load-manual">
-            <summary>我自己选时间</summary>
-            <div className="load-presets">
-              {HOUR_PRESETS.map((h) => (
-                <button
-                  key={h}
-                  type="button"
-                  className={`wd ${Math.abs(avgHours - h) < 0.15 ? 'on' : ''}`}
-                  disabled={applying}
-                  onClick={() => applyHours(h)}
-                >
-                  {h}h
-                </button>
-              ))}
-            </div>
-            <p className="muted load-hint">
-              选一个你每天真正拿得出来的时间，剩余的天会按这个量重排。
-            </p>
-          </details>
+          <p className="muted" style={{ marginTop: '10px' }}>
+            想改每天学多久，直接跟卷卷说，比如「每天学 1 小时」。
+          </p>
         </div>
 
         {applyError && <div className="error-inline">{applyError}</div>}
