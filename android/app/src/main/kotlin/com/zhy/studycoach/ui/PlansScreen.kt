@@ -130,28 +130,6 @@ fun PlansScreen(vm: AppVm, onOpenDetail: (PlanRecord) -> Unit = {}) {
             }
         }
 
-        // 当前计划的数据，直接接在列表下面 —— 统计不再单独占一个底部标签
-        val current = vm.current
-        if (current != null) {
-            item {
-                Column(Modifier.padding(top = 10.dp)) {
-                    Text(
-                        "「${current.title}」的数据",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        "换一份计划，这里跟着变",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 10.dp),
-                    )
-                }
-            }
-
-            // 统计已经独立成「学习数据」页（从「我的」进去），
-            // 这里不再内嵌一份，避免两处口径不一致。
-        }
     }
 }
 

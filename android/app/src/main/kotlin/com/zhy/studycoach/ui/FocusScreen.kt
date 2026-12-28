@@ -141,7 +141,7 @@ fun FocusScreen(
                 Spacer(Modifier.height(20.dp))
 
                 if (task == null) {
-                    PomodoroPicker(current = vm.pomodoroMin, onPick = { vm.setPomodoro(it) }, ink = ink, inkSoft = inkSoft)
+                    PomodoroPicker(current = vm.pomodoroMin, onPick = { vm.setPomodoro(it) }, inkSoft = inkSoft, accent = accent, onAccent = onAccent, isDarkBg = isDarkBg)
                     Spacer(Modifier.height(18.dp))
                 }
 
@@ -361,12 +361,32 @@ private fun SummaryRow(label: String, value: String) {
 }
 
 @Composable
-private fun PomodoroPicker(current: Int, onPick: (Int) -> Unit, ink: androidx.compose.ui.graphics.Color, inkSoft: androidx.compose.ui.graphics.Color) {
+private fun PomodoroPicker(
+    current: Int,
+    onPick: (Int) -> Unit,
+    inkSoft: androidx.compose.ui.graphics.Color,
+    accent: androidx.compose.ui.graphics.Color,
+    onAccent: androidx.compose.ui.graphics.Color,
+    isDarkBg: Boolean,
+) {
+    // 选中/未选中都按背景固定配色，避免跟主题走出现白底白字
+    val chipColors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+        containerColor = if (isDarkBg) androidx.compose.ui.graphics.Color(0xFF3A423B) else androidx.compose.ui.graphics.Color(0xFFF3F2EE),
+        labelColor = inkSoft,
+        selectedContainerColor = accent,
+        selectedLabelColor = onAccent,
+    )
+    val chipBorder = androidx.compose.foundation.BorderStroke(
+        1.dp,
+        if (isDarkBg) androidx.compose.ui.graphics.Color(0x66FFFFFF) else androidx.compose.ui.graphics.Color(0x661F251F),
+    )
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         FilterChip(
             selected = current > 0,
             onClick = { onPick(if (current > 0) 0 else 25) },
-            label = { Text(if (current > 0) "番茄钟 开" else "番茄钟 关", color = ink) },
+            label = { Text(if (current > 0) "番茄钟 开" else "番茄钟 关") },
+            colors = chipColors,
+            border = chipBorder,
         )
         if (current > 0) {
             Spacer(Modifier.height(8.dp))
@@ -375,7 +395,9 @@ private fun PomodoroPicker(current: Int, onPick: (Int) -> Unit, ink: androidx.co
                     FilterChip(
                         selected = current == m,
                         onClick = { onPick(m) },
-                        label = { Text("$m 分", color = ink) },
+                        label = { Text("$m 分") },
+                        colors = chipColors,
+                        border = chipBorder,
                     )
                 }
             }

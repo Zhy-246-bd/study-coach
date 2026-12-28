@@ -348,16 +348,30 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
 
         /* ---------- 调整结果提示 ---------- */
         vm.changeMessage?.let { msg ->
-            Snackbar(
-                modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
-                action = {
-                    if (vm.undoable != null) {
-                        TextButton(onClick = { vm.undoChange() }) { Text("撤销") }
-                    } else {
-                        TextButton(onClick = { vm.clearChangeMessage() }) { Text("好") }
-                    }
-                },
-            ) { Text(msg) }
+            // 6 秒后自动收起，避免一直挡着
+            LaunchedEffect(msg) {
+                kotlinx.coroutines.delay(6000)
+                vm.clearChangeMessage()
+            }
+            Box(Modifier.align(Alignment.BottomCenter).padding(16.dp)) {
+                Snackbar(
+                    modifier = Modifier.padding(top = 28.dp),
+                    action = if (vm.undoable != null) {
+                        { TextButton(onClick = { vm.undoChange() }) { Text("撤销") } }
+                    } else null,
+                ) { Text(msg) }
+                // 右上角小叉：立即关掉提示
+                Text(
+                    "✕",
+                    fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(end = 2.dp)
+                        .clickable { vm.clearChangeMessage() }
+                        .padding(6.dp),
+                )
+            }
         }
         }
     }

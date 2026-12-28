@@ -68,12 +68,12 @@ fun LoginScreen(vm: AppVm) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
-        Text("学习教练", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = ink)
         Text(
-            if (registerMode) "注册一个账号，计划和打卡会同步到云端。" else "登录一次用来调用 AI 生成计划。计划和打卡都保存在手机本地。",
-            style = MaterialTheme.typography.bodySmall,
-            color = inkSoft,
-            modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
+            if (registerMode) "注册" else "登录",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = ink,
+            modifier = Modifier.padding(bottom = 24.dp),
         )
 
         OutlinedTextField(
