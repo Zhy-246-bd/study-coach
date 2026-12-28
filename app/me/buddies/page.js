@@ -4,10 +4,8 @@ import { getCurrentUser } from '@/lib/auth';
 import { listBuddies, listIncoming } from '@/lib/buddies';
 import { conversationMeta } from '@/lib/buddy-inbox';
 import { ensureUserCode, getUserProfile } from '@/lib/repo';
-import { myMoments, momentsOf } from '@/lib/moments';
 import Avatar from '@/app/components/avatar';
 import BuddyCodeCopy from './buddy-code-copy';
-import MomentsClient from '../moments/moments-client';
 import BuddyClient from './buddy-client';
 import StudyingNow from './studying-now';
 import CoStudyBar from './costudy-bar';
@@ -43,18 +41,6 @@ export default async function BuddiesPage() {
       return String(b.lastAt || '').localeCompare(String(a.lastAt || ''));
     });
 
-  // 动态放在搭子页里，不和"我的"分成两个入口
-  const [mine, momentMap] = await Promise.all([
-    myMoments(user.id),
-    momentsOf(buddies.map((b) => b.userId)),
-  ]);
-
-  const buddyMoments = buddies.map((b) => ({
-    userId: b.userId,
-    name: b.name,
-    avatar: b.avatar,
-    moments: momentMap.get(b.userId) || [],
-  }));
 
   return (
     <div className="wrap">
@@ -92,10 +78,6 @@ export default async function BuddiesPage() {
         names={Object.fromEntries(buddies.map((b) => [b.userId, b.name]))}
       />
 
-      <MomentsClient
-        me={{ id: user.id, avatar: me?.avatar || '', moments: mine }}
-        buddies={buddyMoments}
-      />
 
       <BuddyClient initial={{ conversations, incoming }} myCode={code} />
     </div>

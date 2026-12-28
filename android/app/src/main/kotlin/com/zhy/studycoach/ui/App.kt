@@ -127,6 +127,20 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
             return@StudyCoachTheme
         }
 
+        // 卷卷刚说的话（打卡完成 / 主动提醒）：自动弹出气泡，几秒后收起
+        LaunchedEffect(vm.petPoke, vm.petLine) {
+            val line = vm.petLine
+            if (line != null) {
+                vm.petOpen = true
+                vm.petExpanded = false
+                kotlinx.coroutines.delay(9000)
+                if (vm.petLine == line) {
+                    vm.clearPetLine()
+                    vm.petOpen = false
+                }
+            }
+        }
+
         // 卷卷和确认弹窗都浮在 Scaffold 之上
         Box(Modifier.fillMaxSize()) {
             Scaffold(
@@ -331,8 +345,8 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
                     ) {
                         if (vm.petOpen) {
                             PetBubble(
-                                line = vm.advice?.body ?: "有什么要问的，直接说。",
-                                advice = vm.advice,
+                                line = vm.petLine ?: vm.advice?.body ?: "有什么要问的，直接说。",
+                                advice = if (vm.petLine != null) null else vm.advice,
                                 expanded = vm.petExpanded,
                                 onExpand = { vm.petExpanded = true },
                                 onAction = { type, a ->
@@ -364,7 +378,7 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
                                     mePage = MePage.PetChat
                                     vm.petOpen = false
                                 },
-                                onDismiss = { vm.petOpen = false },
+                                onDismiss = { vm.petOpen = false; vm.clearPetLine() },
                                 modifier = Modifier.padding(bottom = 6.dp),
                             )
                         } else if (adviceLine.isNotBlank() && tab == 0) {
@@ -397,7 +411,7 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
                             expanded = vm.petOpen,
                             onClick = {
                                 vm.petOpen = !vm.petOpen
-                                if (!vm.petOpen) vm.petExpanded = false
+                                if (!vm.petOpen) { vm.petExpanded = false; vm.clearPetLine() }
                             },
                         )
                     }

@@ -181,13 +181,6 @@ export default function BuddyClient({ initial: init, myCode }) {
         <div className="conv-head">
           <p className="setting-label" style={{ margin: 0 }}>我的搭子</p>
           <span className="conv-head-acts">
-            <button
-              type="button"
-              className="add-btn"
-              onClick={() => window.dispatchEvent(new Event('moments:compose'))}
-            >
-              + 发动态
-            </button>
             <button className="add-btn" type="button" onClick={() => setAdding((v) => !v)}>
               {adding ? '收起' : '+ 加搭子'}
             </button>

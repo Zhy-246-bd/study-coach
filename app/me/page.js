@@ -56,8 +56,7 @@ export default async function MePage() {
   return (
     <div className="wrap me-wrap">
       <Link className="hero-scan" href="/me/scan" aria-label="扫一扫">
-        <ScanIcon />
-        <span className="hero-scan-label">扫一扫</span>
+        <ScanIcon />
       </Link>
 
       <div className="hero">

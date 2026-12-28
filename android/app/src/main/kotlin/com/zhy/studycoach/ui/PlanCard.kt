@@ -94,6 +94,7 @@ fun PlanCard(
     @Suppress("UNUSED_VARIABLE") val bump = vm.version
     val s = remember(bump, p.id, p.archivedAt) { summarizePlan(vm, p) }
     val archived = p.archivedAt != null
+    var confirmDelete by remember { mutableStateOf(false) }
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth()) {
@@ -143,7 +144,7 @@ fun PlanCard(
                             )
                             DropdownMenuItem(
                                 text = { Text("删除", fontSize = 14.sp, color = MaterialTheme.colorScheme.error) },
-                                onClick = { menuOpen = false; vm.deletePlan(p.id) },
+                                onClick = { menuOpen = false; confirmDelete = true },
                             )
                         }
                     }
@@ -186,6 +187,24 @@ fun PlanCard(
             }
 
         }
+    }
+
+    // 删除前确认，避免误触
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("删除计划") },
+            text = { Text("确定删除「${p.title}」吗？计划里的打卡记录也会一起删掉，删了不能恢复。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    vm.deletePlan(p.id)
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("取消") }
+            },
+        )
     }
 }
 

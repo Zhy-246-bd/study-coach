@@ -41,7 +41,6 @@ fun BuddiesScreen(
     LaunchedEffect(Unit) {
         vm.loadBuddies()
         vm.loadCoStudy()
-        vm.loadMyMoments()
     }
 
     var adding by remember { mutableStateOf(false) }
@@ -205,8 +204,6 @@ fun BuddiesScreen(
             }
         }
 
-        /* ---------- 我的学习日常 ---------- */
-        item { MyMomentsCard(vm) }
         /* ---------- 顶部汇总：待处理邀请 + 未读消息 ---------- */
         if (list.incoming.isNotEmpty() || list.unreadTotal > 0 || studying.isNotEmpty()) {
             item {
@@ -426,15 +423,6 @@ fun BuddiesScreen(
             }
         }
 
-        /* ---------- 提示 ---------- */
-        item {
-            Text(
-                "搭子只能看到你允许看的内容（在设置 → 隐私里控制）。",
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp, start = 2.dp),
-            )
-        }
     }
 
     /* ---------- 弹窗：解除确认 ---------- */

@@ -38,10 +38,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import com.zhy.studycoach.R
 
 /**
  * 「我的」页。
@@ -76,6 +78,24 @@ fun MeScreen(
         Modifier.fillMaxSize().verticalScroll(scrollState).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        // ---------- 右上角：扫一扫（小图标） ----------
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onOpenScan() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_scan),
+                    contentDescription = "扫一扫",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+
         // ---------- 顶部：头像 + 名字 + 学习号 ----------
         Row(verticalAlignment = Alignment.CenterVertically) {
             Avatar(name = name, avatar = profile?.avatar ?: "", size = 72.dp)
@@ -97,11 +117,28 @@ fun MeScreen(
                         Text("正在读取学习号…", style = MaterialTheme.typography.bodySmall)
                     }
 
-                    profile?.code?.isNotBlank() == true -> Text(
-                        "学习号 ${profile.code}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    profile?.code?.isNotBlank() == true -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "学习号 ${profile.code}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Box(
+                            Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onOpenQr() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_qr),
+                                contentDescription = "我的二维码",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(17.dp),
+                            )
+                        }
+                    }
 
                     vm.profileError != null -> Column {
                         Text(
@@ -147,10 +184,6 @@ fun MeScreen(
                     tail = "${vm.plans.size} 份计划",
                     onClick = onOpenStats,
                 )
-                HorizontalDivider()
-                MeRow("我的二维码", tail = if (profile?.code.isNullOrBlank()) null else profile.code, onClick = onOpenQr)
-                HorizontalDivider()
-                MeRow("扫一扫加搭子", onClick = onOpenScan)
                 HorizontalDivider()
                 MeRow("设置", onClick = onOpenSettings)
             }

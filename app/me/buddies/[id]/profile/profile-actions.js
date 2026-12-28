@@ -34,7 +34,7 @@ function WeekBars({ week }) {
   );
 }
 
-export default function BuddyProfileActions({ buddy, week, moments = [] }) {
+export default function BuddyProfileActions({ buddy, week }) {
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
@@ -259,26 +259,6 @@ export default function BuddyProfileActions({ buddy, week, moments = [] }) {
         {error && <div className="error-inline">{error}</div>}
       </div>
 
-      {/* TA 的日常 */}
-      <div className="card profile-moments">
-        <div className="pm-head">
-          <p className="setting-label" style={{ margin: 0 }}>TA 的日常</p>
-          <Link className="nudge-btn" href="/me/buddies">去发日常</Link>
-        </div>
-        {moments.length === 0 ? (
-          <p className="pt-quiet">TA 还没发过日常</p>
-        ) : (
-          moments.map((m) => (
-            <div key={m.id} className="moment-item">
-              {m.image && <img className="moment-img" src={m.image} alt="" />}
-              {m.text && <p className="moment-text">{m.text}</p>}
-              {m.hoursLeft > 0 && (
-                <p className="moment-meta">还剩 {Math.round(m.hoursLeft)} 小时</p>
-              )}
-            </div>
-          ))
-        )}
-      </div>
     </>
   );
 }

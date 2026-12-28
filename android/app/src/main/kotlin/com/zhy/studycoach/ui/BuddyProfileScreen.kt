@@ -235,15 +235,6 @@ fun BuddyProfileScreen(
             }
         }
 
-        // ---------- TA 的日常 ----------
-        Card(shape = RoundedCornerShape(14.dp)) {
-            Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                BuddyMomentsBlock(vm)
-            }
-        }
-
-        // ---------- 我的日常（方便在这里直接发） ----------
-        MyMomentsCard(vm)
     }
 }
 

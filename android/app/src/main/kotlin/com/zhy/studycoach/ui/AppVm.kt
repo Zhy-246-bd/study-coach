@@ -785,56 +785,6 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /* ---------------- 学习日常 ---------------- */
-
-    var myMoments by mutableStateOf<org.json.JSONArray?>(null)
-        private set
-    var momentsLoading by mutableStateOf(false)
-        private set
-    var momentsError by mutableStateOf<String?>(null)
-
-    fun loadMyMoments() {
-        if (momentsLoading || !loggedIn) return
-        momentsLoading = true
-        momentsError = null
-        viewModelScope.launch {
-            try {
-                myMoments = withContext(Dispatchers.IO) { remote.fetchMyMoments() }
-            } catch (e: Exception) {
-                momentsError = e.message ?: "日常加载失败"
-            } finally {
-                momentsLoading = false
-            }
-        }
-    }
-
-    fun postMoment(text: String, image: String = "") {
-        val body = text.trim()
-        if (body.isEmpty() && image.isBlank()) return
-        if (momentsLoading) return
-        momentsLoading = true
-        momentsError = null
-        viewModelScope.launch {
-            try {
-                myMoments = withContext(Dispatchers.IO) { remote.createMoment(body, image) }
-            } catch (e: Exception) {
-                momentsError = e.message ?: "发布失败"
-            } finally {
-                momentsLoading = false
-            }
-        }
-    }
-
-    fun deleteMoment(id: String) {
-        if (id.isBlank()) return
-        viewModelScope.launch {
-            try {
-                myMoments = withContext(Dispatchers.IO) { remote.deleteMoment(id) }
-            } catch (e: Exception) {
-                momentsError = e.message ?: "删除失败"
-            }
-        }
-    }
     /* ---------------- 搭子 ---------------- */
 
     var buddies by mutableStateOf<BuddyList>(BuddyList())
@@ -949,9 +899,6 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     var buddyDetailLoading by mutableStateOf(false)
     private set
 
-    /** 搭子的日常（点开头像进主页时一起拉） */
-    var buddyMoments by mutableStateOf<org.json.JSONArray?>(null)
-        private set
 
     /** 共同自习：coStudy / pending / outgoing */
     var coStudyHome by mutableStateOf<org.json.JSONObject?>(null)
@@ -976,13 +923,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     fun openBuddyDetail(userId: String) {
         buddyDetailLoading = true
         buddyDetail = null
-        buddyMoments = null
         viewModelScope.launch {
             try {
                 buddyDetail = withContext(Dispatchers.IO) { remote.buddyDetail(userId) }
-                buddyMoments = runCatching {
-                    withContext(Dispatchers.IO) { remote.buddyMoments(userId) }
-                }.getOrNull()
             } catch (e: Exception) {
                 toastMsg = e.message ?: "读取详情失败"
             } finally {
@@ -993,7 +936,6 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     fun closeBuddyDetail() {
         buddyDetail = null
-        buddyMoments = null
     }
 
     /** 邀请对方一起自习 */
@@ -1645,10 +1587,28 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         if (date != Store.today()) return
         if (!loggedIn) return
 
+        // 是不是刚把整份计划做完了（所有天所有任务都 done）
+        val planDoneTitle: String? = if (done) runCatching {
+            val plan = store.getPlan(planId)
+            if (plan != null) {
+                val days = store.days(plan)
+                val marks = store.marks(planId)
+                val total = days.sumOf { it.tasks.size }
+                val doneCount = days.sumOf { d ->
+                    d.tasks.count { marks["${d.date}#${it.index}"] == "done" }
+                }
+                if (total > 0 && doneCount >= total) plan.title else null
+            } else null
+        }.getOrNull() else null
+
         viewModelScope.launch {
             // 网络不通时返回 null，打卡本身不受影响
-            remote.reactToCheckin(planId, index, done)?.let { line ->
-                petLine = line
+            val reactLine = runCatching { remote.reactToCheckin(planId, index, done) }.getOrNull()
+            if (planDoneTitle != null) {
+                petLine = "「${planDoneTitle}」全部完成啦，好好休息一下。"
+                petPoke += 1
+            } else if (reactLine != null) {
+                petLine = reactLine
                 petPoke += 1
             }
         }

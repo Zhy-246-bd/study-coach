@@ -3,7 +3,6 @@ import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
 import { getUserProfile, ensureUserCode } from '@/lib/repo';
 import { buddyStatuses } from '@/lib/buddy-status';
-import { myMoments } from '@/lib/moments';
 import Avatar from '@/app/components/avatar';
 
 export const dynamic = 'force-dynamic';
@@ -32,16 +31,15 @@ function WeekBars({ week }) {
   );
 }
 
-/** 我的主页：和搭子主页同一套版式，多一个"编辑资料"和"发动态" */
+/** 我的主页：和搭子主页同一套版式，多一个"编辑资料" */
 export default async function MyProfilePage() {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
 
-  const [me, code, statusMap, moments] = await Promise.all([
+  const [me, code, statusMap] = await Promise.all([
     getUserProfile(user.id),
     ensureUserCode(user.id),
     buddyStatuses([user.id]),
-    myMoments(user.id, 1),
   ]);
 
   const st = statusMap.get(user.id);
@@ -112,9 +110,6 @@ export default async function MyProfilePage() {
         <div className="profile-actions">
           <Link className="nudge-btn" href="/me/profile">
             编辑资料
-          </Link>
-          <Link className="nudge-btn solid" href="/me/buddies">
-            {moments.length > 0 ? '我的动态' : '发个动态'}
           </Link>
         </div>
       </div>

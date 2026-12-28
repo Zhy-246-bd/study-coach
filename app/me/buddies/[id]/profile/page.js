@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { redirect, notFound } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
 import { buddyProfile } from '@/lib/buddies';
-import { momentsOf } from '@/lib/moments';
 import BuddyProfileActions from './profile-actions';
 
 export const dynamic = 'force-dynamic';
@@ -17,8 +16,6 @@ export default async function BuddyProfilePage({ params }) {
   const buddy = await buddyProfile(user.id, id);
   if (!buddy) notFound();
 
-  const momentsMap = await momentsOf([id], 20).catch(() => new Map());
-  const moments = momentsMap.get(id) || [];
 
   return (
     <div className="wrap">
@@ -26,7 +23,7 @@ export default async function BuddyProfilePage({ params }) {
         <Link className="back" href="/me/buddies">← 搭子</Link>
       </header>
 
-      <BuddyProfileActions buddy={buddy} week={buddy.week} moments={moments} />
+      <BuddyProfileActions buddy={buddy} week={buddy.week} />
     </div>
   );
 }

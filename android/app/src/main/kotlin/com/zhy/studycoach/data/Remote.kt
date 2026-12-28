@@ -440,40 +440,6 @@ class Remote(private val context: Context) {
         ChatPage(messages = list, myUserId = o.str("me").ifBlank { myUserId })
     }
 
-    /* ---------------- 学习日常（moments） ---------------- */
-
-    /** 我的日常列表 */
-    suspend fun fetchMyMoments(): JSONArray = withContext(Dispatchers.IO) {
-        request("/api/moments").optJSONArray("moments") ?: JSONArray()
-    }
-
-    /** 发一条日常：文字 + 可选图片（data:image/...;base64,...） */
-    suspend fun createMoment(text: String, image: String = ""): JSONArray = withContext(Dispatchers.IO) {
-        val body = JSONObject().apply {
-            put("text", text)
-            if (image.isNotBlank()) put("image", image)
-            else put("bg", "dot-pink")
-        }.toString()
-        request("/api/moments", "POST", body).optJSONArray("moments") ?: JSONArray()
-    }
-
-    /** 删自己的某条日常 */
-    suspend fun deleteMoment(id: String): JSONArray = withContext(Dispatchers.IO) {
-        request("/api/moments/$id", "DELETE").optJSONArray("moments") ?: JSONArray()
-    }
-
-    /** 看搭子的日常（仅搭子可见） */
-    suspend fun buddyMoments(userId: String): JSONArray = withContext(Dispatchers.IO) {
-        request("/api/buddies/$userId/moments").optJSONArray("moments") ?: JSONArray()
-    }
-
-    /** 记一次观看 */
-    suspend fun markMomentsSeen(ids: List<String>) = withContext(Dispatchers.IO) {
-        val arr = JSONArray()
-        ids.forEach { arr.put(it) }
-        request("/api/moments/view", "POST", JSONObject().put("ids", arr).toString())
-    }
-
     /** 共同自习状态：coStudy / pending / outgoing */
     suspend fun fetchCoStudyHome(): JSONObject = withContext(Dispatchers.IO) {
         request("/api/buddies/me/costudy")
