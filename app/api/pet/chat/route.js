@@ -214,10 +214,14 @@ export async function POST(request) {
     let target =
       targetPool.slice().sort((a, b) => (b.plan?.days?.length || 0) - (a.plan?.days?.length || 0))[0] || null;
 
-    // 薄弱点调整：用户点名了哪份计划就按那份重建
-    if (action.type === 'update_weak' && action.plan) {
-      const hit = plans.find((p) => p.title.includes(action.plan) || action.plan.includes(p.title));
-      if (hit) target = hit;
+    // 改每天时长 / 换薄弱点：用户点名了哪份就选哪份（只在进行的计划里）
+    if (['set_daily_hours', 'update_weak'].includes(action.type)) {
+      const byName = action.plan
+        ? stillRunning.find((p) => p.title.includes(action.plan) || action.plan.includes(p.title))
+        : null;
+      const byMessage = stillRunning.find((p) => p.title && message.includes(p.title));
+      if (byName) target = byName;
+      else if (byMessage) target = byMessage;
     }
 
     // 撤销：找"最近一次"被改过的计划（按备份时间排序）
@@ -410,6 +414,21 @@ export async function POST(request) {
         if (!picked || !hasTodayTasks(picked)) {
           picked = pool.find(hasTodayTasks) || picked;
         }
+      }
+      // 让返回的 target 和真正预览的计划一致（客户端此前只认 preview.planId）
+      target = picked || target;
+
+      // 今天还有别的计划也有任务时，不要把"只压了其中一份"说成"今天的都调了"
+      if (
+        !planMentioned &&
+        picked &&
+        ['limit_today', 'reschedule'].includes(action.type) &&
+        undoneToday.length > 1
+      ) {
+        reply =
+          action.type === 'limit_today'
+            ? `今天只有 ${Number(action.minutes) || 30} 分钟的话，我先压「${picked.title}」今天的任务，其他计划今天先不动。`
+            : `我先重新安排「${picked.title}」今天剩下的任务，其他计划今天先不动。`;
       }
 
       try {
