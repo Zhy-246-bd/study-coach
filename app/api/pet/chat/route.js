@@ -72,6 +72,22 @@ export async function POST(request) {
       today,
     );
 
+    // 今天各计划已经完成了哪些任务：用于给"今天剩下的任务"挑对计划
+    const doneTodayByPlan = new Map();
+    for (const c of checkins) {
+      if (c.date !== today || c.status !== 'done') continue;
+      if (!doneTodayByPlan.has(c.goal_id)) doneTodayByPlan.set(c.goal_id, new Set());
+      doneTodayByPlan.get(c.goal_id).add(Number(c.task_index));
+    }
+    const hasUndoneToday = (p) => {
+      const done = doneTodayByPlan.get(p.id) || new Set();
+      return (p.plan?.days || []).some(
+        (d) =>
+          d.date === today &&
+          (d.tasks || []).some((t, i) => !done.has(Number(t.index ?? i))),
+      );
+    };
+
     // 算"现在每天几小时"要只看还在进行的计划——
     // 已结束的计划就算它还有 days，也不该算进当前负担里
     const runningForNow = plans.filter((p) =>
@@ -369,7 +385,13 @@ export async function POST(request) {
       const withToday = livePlans.filter((p) =>
         (p.plan?.days || []).some((d) => d.date === today && (d.tasks || []).length > 0),
       );
-      const pool = withToday.length ? withToday : stillRunning;
+      const undoneToday = withToday.filter((p) => hasUndoneToday(p));
+      // "今天剩下的任务/只有30分钟"：优先挑今天还有没做完任务的计划，
+      // 否则会挑到今天已全部做完的那份，白白返回"没有可挪的"
+      const pool =
+        !named && ['limit_today', 'reschedule'].includes(action.type) && undoneToday.length
+          ? undoneToday
+          : (withToday.length ? withToday : stillRunning);
       const auto = pool.slice().sort((a, b) => (a.plan?.days?.length || 0) - (b.plan?.days?.length || 0))[0];
       let picked = named || auto || null;
 
