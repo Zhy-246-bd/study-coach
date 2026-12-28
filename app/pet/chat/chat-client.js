@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { postJSON } from '@/lib/fetcher';
 
-const PREVIEW_TYPES = ['reschedule', 'trim_hours', 'limit_today', 'mastered', 'skip_task', 'set_deadline'];
+const PREVIEW_TYPES = ['reschedule', 'trim_hours', 'trim_all', 'limit_today', 'mastered', 'skip_task', 'set_deadline'];
 
 const SUGGEST = [
   '任务太多了，轻松一点',

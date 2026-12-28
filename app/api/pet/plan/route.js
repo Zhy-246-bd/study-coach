@@ -1,5 +1,7 @@
 import { getCurrentUser } from '@/lib/auth';
-import { getPlan } from '@/lib/repo';
+import { getPlan, updatePlan } from '@/lib/repo';
+import { run } from '@/lib/db';
+import { randomUUID } from 'node:crypto';
 import {
   previewReschedule,
   previewTrim,
@@ -43,6 +45,52 @@ export async function POST(request) {
     if (mode === 'undo') {
       const r = await undoChange(user.id, body.actionId);
       return Response.json({ ok: true, ...r });
+    }
+
+    /* -------- 落库：整体减负（多份计划一次确认、一次撤销） -------- */
+    if (mode === 'apply' && body.type === 'trim_all') {
+      const items = Array.isArray(body.preview?.items)
+        ? body.preview.items
+        : Array.isArray(body.preview?._trimAll?.items)
+          ? body.preview._trimAll.items
+          : [];
+      if (!items.length) return Response.json({ error: '预览数据不完整' }, { status: 400 });
+
+      const undoPlans = [];
+      let firstPlanId = '';
+      for (const item of items) {
+        const pid = typeof item?.planId === 'string' ? item.planId : '';
+        if (!pid || !item?.plan || !Array.isArray(item.plan.days)) continue;
+        const record = await getPlan(user.id, pid);
+        if (!record) continue;
+        undoPlans.push({ planId: pid, before: record.plan });
+        const clean = { ...item.plan };
+        delete clean._trimAll;
+        await updatePlan(user.id, pid, clean);
+        if (!firstPlanId) firstPlanId = pid;
+      }
+      if (!undoPlans.length) return Response.json({ error: '没有可调整的计划' }, { status: 400 });
+
+      const actionId = randomUUID();
+      await run(
+        `INSERT INTO pet_actions (id, user_id, kind, summary, undo, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [
+          actionId,
+          user.id,
+          'trim_all',
+          String(body.summary || '整体减负').slice(0, 500),
+          JSON.stringify({ plans: undoPlans }),
+          new Date().toISOString(),
+        ],
+      );
+      return Response.json({
+        ok: true,
+        actionId,
+        planId: firstPlanId,
+        kind: 'trim_all',
+        summary: body.summary || '',
+      });
     }
 
     /* -------- 落库 -------- */

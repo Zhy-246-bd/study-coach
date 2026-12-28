@@ -300,6 +300,19 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     fun setArchived(planId: String, archived: Boolean) {
         store.setArchived(planId, archived)
         refresh()
+        if (!loggedIn) return
+        // 之前只改了手机本地，云端不知道，换设备/重新登录后就丢了。
+        // 现在同步到云端，再由同步拉回来，归档状态才能跨设备保留。
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { remote.archivePlan(planId, archived) }
+            } catch (e: Exception) {
+                // 云端没保存成功就撤回本地改动，避免界面和云端不一致
+                store.setArchived(planId, !archived)
+                refresh()
+                toastMsg = "归档同步失败：${e.message?.take(40) ?: "网络错误"}"
+            }
+        }
     }
 
     /* ---------------- 今日总投入 ---------------- */
@@ -1310,7 +1323,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         // 本轮新增的计划调整类动作：服务端已经算好预览（preview），
         // 直接转成确认弹窗——和点建议卡片走的是同一个对话框。
         val previewObj = o.optJSONObject("preview")
-        if (type in listOf("reschedule", "trim_hours", "limit_today", "mastered", "skip_task", "set_deadline") && previewObj != null) {
+        if (type in listOf("reschedule", "trim_hours", "trim_all", "limit_today", "mastered", "skip_task", "set_deadline") && previewObj != null) {
             val pc = previewFromServer(previewObj)
             pendingChange = if (summary.isNotBlank()) pc.copy(summary = summary) else pc
             return

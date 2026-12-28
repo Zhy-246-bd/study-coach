@@ -527,6 +527,12 @@ class Remote(private val context: Context) {
         request("/api/plans", "DELETE", body)
     }
 
+    /** 归档 / 取消归档：同步到云端，否则换设备或重新登录会丢 */
+    suspend fun archivePlan(planId: String, archived: Boolean) = withContext(Dispatchers.IO) {
+        val body = JSONObject().apply { put("archived", archived) }.toString()
+        request("/api/plans/$planId/archive", "POST", body)
+    }
+
     /** 退出登录：通知服务端清 session，并清掉本地 cookie */
     suspend fun logoutRemote() = withContext(Dispatchers.IO) {
         runCatching { request("/api/auth/logout", "POST", "{}", throwOn401 = false) }
@@ -552,6 +558,7 @@ class Remote(private val context: Context) {
                         startDate = p.str("start_date"),
                         totalDays = p.optInt("total_days"),
                         createdAt = p.str("created_at"),
+                        archived = !p.isNull("archived_at") && p.optString("archived_at").isNotBlank(),
                     ),
                 )
             }

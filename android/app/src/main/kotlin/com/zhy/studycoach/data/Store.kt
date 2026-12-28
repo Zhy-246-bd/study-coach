@@ -704,20 +704,28 @@ fun days(record: PlanRecord): List<DayPlan> {
         startDate: String,
         totalDays: Int,
         planJson: String,
+        archived: Boolean = false,
     ): Boolean {
         val exists = db.readableDatabase.rawQuery(
             "SELECT 1 FROM plans WHERE id = ?", arrayOf(id),
         ).use { it.moveToFirst() }
 
         if (exists) {
-            db.writableDatabase.execSQL(
-                "UPDATE plans SET title = ?, start_date = ?, total_days = ?, plan_json = ? WHERE id = ?",
-                arrayOf<Any?>(title, startDate, totalDays, planJson, id),
-            )
+            if (archived) {
+                db.writableDatabase.execSQL(
+                    "UPDATE plans SET title = ?, start_date = ?, total_days = ?, plan_json = ?, archived_at = COALESCE(archived_at, ?) WHERE id = ?",
+                    arrayOf<Any?>(title, startDate, totalDays, planJson, System.currentTimeMillis(), id),
+                )
+            } else {
+                db.writableDatabase.execSQL(
+                    "UPDATE plans SET title = ?, start_date = ?, total_days = ?, plan_json = ?, archived_at = NULL WHERE id = ?",
+                    arrayOf<Any?>(title, startDate, totalDays, planJson, id),
+                )
+            }
         } else {
             db.writableDatabase.execSQL(
-                "INSERT INTO plans (id, title, start_date, total_days, plan_json, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                arrayOf<Any?>(id, title, startDate, totalDays, planJson, now()),
+                "INSERT INTO plans (id, title, start_date, total_days, plan_json, created_at, archived_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                arrayOf<Any?>(id, title, startDate, totalDays, planJson, now(), if (archived) System.currentTimeMillis() else null),
             )
         }
         return !exists

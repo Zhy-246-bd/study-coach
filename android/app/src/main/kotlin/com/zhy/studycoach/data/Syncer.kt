@@ -86,6 +86,7 @@ class Syncer(
                     startDate = meta.startDate,
                     totalDays = meta.totalDays,
                     planJson = detail.planJson,
+                    archived = meta.archived,
                 )
                 if (isNew) added += 1 else updated += 1
 

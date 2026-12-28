@@ -67,7 +67,18 @@ export async function POST(request) {
     }
 
     if (action.type === 'undo') {
-      // 先看是不是刚删掉的计划
+      // 预览类调整（重排/减负/整体减负等）记录在 pet_actions，按 actionId 撤销
+      if (action.actionId) {
+        const { undoChange } = await import('@/lib/pet-exec');
+        const r = await undoChange(user.id, action.actionId);
+        return Response.json({
+          ok: true,
+          planId: r.planId || planId,
+          message: '已经撤销，回到原来的安排',
+        });
+      }
+
+      // 再先看是不是刚删掉的计划
       const { restoreDeletedPlan } = await import('@/lib/repo');
       const restored = await restoreDeletedPlan(user.id, planId);
       if (restored) {

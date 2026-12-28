@@ -7,6 +7,8 @@ data class CloudPlanMeta(
     val startDate: String,
     val totalDays: Int,
     val createdAt: String,
+    /** 云端是否已归档（跟着账号走，换设备/重登也保留） */
+    val archived: Boolean = false,
 )
 
 /** 云端单条打卡 */

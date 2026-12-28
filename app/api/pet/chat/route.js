@@ -57,7 +57,20 @@ export async function POST(request) {
       getCheckinsInRange(user.id, start, today),
     ]);
 
-    const perf = recentPerformance(plans, checkins, today);
+    // 已经过了截止日期的计划不再参与卷卷的统计/调整，避免一直催历史计划
+    const planEnded = (p) => {
+      const g = p.plan?.goal || {};
+      if (!g.start_date || !g.total_days) return false;
+      const end = fmtDate(addDays(parseDate(g.start_date), Number(g.total_days) - 1));
+      return end < today;
+    };
+    const livePlans = plans.filter((p) => !planEnded(p));
+    const liveIds = new Set(livePlans.map((p) => p.id));
+    const perf = recentPerformance(
+      livePlans,
+      checkins.filter((c) => liveIds.has(c.goal_id)),
+      today,
+    );
 
     // 算"现在每天几小时"要只看还在进行的计划——
     // 已结束的计划就算它还有 days，也不该算进当前负担里
@@ -107,6 +120,31 @@ export async function POST(request) {
     let reply = parsed.reply;
     let action = parsed.action;
 
+    // "整体减" 兜底：AI 有时只会反问或回一句，这里明确识别为"所有进行中的计划"
+    const history = Array.isArray(body?.history) ? body.history : [];
+    const lastPetText = [...history].reverse().find((m) => m.role !== 'user')?.text || '';
+    const namedInMessage = plans.some((p) => p.title && message.includes(p.title));
+    const saysAll = /整体|所有计划|全部计划|全都|每个计划/.test(message) && !namedInMessage;
+    if (
+      action.type === 'none' &&
+      saysAll &&
+      /(减|轻|少|缩|任务多|轻松|累)/.test(message + lastPetText)
+    ) {
+      action = { type: 'trim_hours', plan: '', factor: 0.7, all: true };
+      reply = '好，整体先减一点，我算一下给你看。';
+    }
+    if (
+      action.type === 'trim_hours' &&
+      !action.all &&
+      !action.plan &&
+      (saysAll ||
+        (/整体/.test(lastPetText) &&
+          !namedInMessage &&
+          /(少|轻|减|缩|一半|稍微|大幅|再)/.test(message)))
+    ) {
+      action = { ...action, all: true, plan: '', factor: Number(action.factor) || 0.7 };
+    }
+
     // 合并这一轮的草稿增量
     let merged = mergeDraft(draft, parsed.draftPatch || {});
     if (incomingSyllabus) {
@@ -155,7 +193,8 @@ export async function POST(request) {
     const stillRunning = plans.filter((p) =>
       (p.plan?.days || []).some((d) => !d.disabled && d.date >= today),
     );
-    const targetPool = stillRunning.length ? stillRunning : plans;
+    // 默认作用在还在进行的计划上；不再把已结束的计划当调整目标
+    const targetPool = stillRunning;
     let target =
       targetPool.slice().sort((a, b) => (b.plan?.days?.length || 0) - (a.plan?.days?.length || 0))[0] || null;
 
@@ -168,6 +207,7 @@ export async function POST(request) {
     // 撤销：找"最近一次"被改过的计划（按备份时间排序）
     let undoPlan = null;
     if (action.type === 'undo') {
+      let metaAt = 0;
       const rows = await all(
         "SELECT key, value FROM meta WHERE key LIKE 'plan_backup:%' OR key LIKE 'deleted_plan:%'",
       );
@@ -187,6 +227,7 @@ export async function POST(request) {
 
       if (candidates.length) {
         const top = candidates[0];
+        metaAt = top.at;
         const live = plans.find((p) => p.id === top.id);
         if (live) {
           undoPlan = live;
@@ -202,7 +243,18 @@ export async function POST(request) {
           undoPlan = { id: top.id, title, deleted: true };
         }
       }
+
+      // 卷卷对话里确认的预览类调整记在 pet_actions；和上面的备份取更近的一条
+      const last = await lastUndoable(user.id).catch(() => null);
+      const lastAt = last?.created_at ? new Date(last.created_at).getTime() : 0;
+      if (last && lastAt > metaAt) {
+        undoPlan = { id: last.id, title: last.summary || '上次调整', petAction: true };
+      }
       target = undoPlan || null;
+    }
+
+    if (action.type === 'undo' && undoPlan?.petAction) {
+      action = { ...action, actionId: undoPlan.id };
     }
 
     // 删除：可能是一份、几份，或全部
@@ -224,6 +276,12 @@ export async function POST(request) {
     }
 
     const currentHours = target?.plan ? planDailyHours(target.plan, today) : 0;
+
+    // 只要求"每天几小时/薄弱点"这类动作：没有进行中的计划就直说，别给空动作
+    if (!target && ['set_daily_hours', 'update_weak'].includes(action.type)) {
+      reply = '你现在没有还在进行的计划，先新建一份或者恢复一份再调吧。';
+      action = { type: 'none' };
+    }
 
     let summary = '';
     let autoApply = false;
@@ -274,7 +332,9 @@ export async function POST(request) {
       summary = undoPlan
         ? undoPlan.deleted
           ? `把刚删掉的「${undoPlan.title}」还原回来？`
-          : `撤销「${undoPlan.title}」上次的调整，回到改之前的样子？`
+          : undoPlan.petAction
+            ? `撤销上次调整（${undoPlan.title}）？`
+            : `撤销「${undoPlan.title}」上次的调整，回到改之前的样子？`
         : '最近没有可以撤销的调整';
     } else if (action.type === 'delete_plan') {
       if (!deleteTargets.length) {
@@ -302,14 +362,14 @@ export async function POST(request) {
     if (['reschedule', 'trim_hours', 'limit_today', 'mastered', 'analyze', 'skip_task', 'set_deadline'].includes(action.type)) {
       autoApply = false;
 
-      // 选目标计划：优先用户点名的那份，否则今天有任务、剩余天数最少的那份
+      // 选目标计划：优先用户点名的那份（只在进行中的计划里找）
       const named = action.plan
-        ? plans.find((p) => p.title.includes(action.plan) || action.plan.includes(p.title))
+        ? stillRunning.find((p) => p.title.includes(action.plan) || action.plan.includes(p.title))
         : null;
-      const withToday = plans.filter((p) =>
+      const withToday = livePlans.filter((p) =>
         (p.plan?.days || []).some((d) => d.date === today && (d.tasks || []).length > 0),
       );
-      const pool = withToday.length ? withToday : (stillRunning.length ? stillRunning : plans);
+      const pool = withToday.length ? withToday : stillRunning;
       const auto = pool.slice().sort((a, b) => (a.plan?.days?.length || 0) - (b.plan?.days?.length || 0))[0];
       let picked = named || auto || null;
 
@@ -346,6 +406,80 @@ export async function POST(request) {
               : null,
           };
           summary = '';
+        } else if (
+          action.type === 'trim_hours' &&
+          (action.all === true || /整体|全部|所有计划/.test(action.plan || ''))
+        ) {
+          // 整体减负：对所有还在进行的计划各算一份预览，能减的合并成一个确认
+          const f = Math.min(1, Math.max(0.2, Number(action.factor) || 0.7));
+          const items = [];
+          for (const p of stillRunning) {
+            try {
+              const r = await previewTrim({ userId: user.id, planId: p.id, factor: f });
+              if ((r.diff?.changedDays || 0) > 0) {
+                items.push({ planId: p.id, title: r.title, plan: r.preview, diff: r.diff, summary: r.summary });
+              }
+            } catch {
+              /* 某一份算不出来不影响其他 */
+            }
+          }
+
+          if (!items.length) {
+            reply =
+              '整体算下来这次没减动：能调整的任务已经是最小 0.5 小时，或者都打过卡了。' +
+              '可以试试跳过几项任务，或者把计划缩短几天。';
+            action = { type: 'none' };
+            summary = '';
+            preview = null;
+          } else {
+            const skipped = stillRunning.filter((p) => !items.some((i) => i.planId === p.id));
+            const totalDays = items.reduce((s, i) => s + (Number(i.diff?.changedDays) || 0), 0);
+            const sum = (field) =>
+              Math.round(items.reduce((s, i) => s + (Number(i.diff?.[field]) || 0), 0) * 10) / 10;
+            const first = items[0];
+            const planWithItems = {
+              ...first.plan,
+              _trimAll: {
+                factor: f,
+                items: items.map((i) => ({ planId: i.planId, plan: i.plan })),
+              },
+            };
+            preview = {
+              type: 'trim_all',
+              planId: first.planId,
+              title: `${items.length} 份计划`,
+              diff: {
+                fromDate: today,
+                firstChange: items.map((i) => i.diff?.firstChange).filter(Boolean).sort()[0] || null,
+                changedDays: totalDays,
+                frozenDays: items.reduce((s, i) => s + (Number(i.diff?.frozenDays) || 0), 0),
+                hoursBefore: sum('hoursBefore'),
+                hoursAfter: sum('hoursAfter'),
+                hoursDelta: Math.round((sum('hoursAfter') - sum('hoursBefore')) * 10) / 10,
+                sample: items.flatMap((i) => (i.diff?.sample || []).slice(0, 2)).slice(0, 5),
+              },
+              plan: planWithItems,
+              items: items.map((i) => ({
+                planId: i.planId,
+                title: i.title,
+                plan: i.plan,
+                diff: i.diff,
+              })),
+              factor: f,
+            };
+            action = { type: 'trim_all', all: true, factor: f };
+            summary =
+              `整体每天任务量降到 ${Math.round(f * 100)}%：会调整 ${items
+                .map((i) => `「${i.title}」`)
+                .join('')}，共 ${totalDays} 天。` +
+              (skipped.length
+                ? ` ${skipped.map((p) => `「${p.title}」`).join('')} 已经是最小任务量或打过卡，这次不动。`
+                : '');
+            if (skipped.length) {
+              reply = `${reply}（${skipped.map((p) => `「${p.title}」`).join('')} 已经是最小任务量或打过卡，这次不动）`;
+            }
+            target = stillRunning.find((p) => p.id === first.planId) || target;
+          }
         } else if (!picked) {
           reply = '你还没有可以调整的计划。';
           action = { type: 'none' };
@@ -457,7 +591,7 @@ export async function POST(request) {
     if (preview && preview.diff && preview.diff.changedDays === 0 && summary) {
       reply =
         action.type === 'trim_hours'
-          ? '剩下的日子都已经打过卡了，这次没调整。'
+          ? '这份计划减不动了：能调的日子已经打过卡，或者剩下的任务已经是最小 0.5 小时。可以跟我说「整体少一点」，或者先跳过几项任务。'
           : summary;
       action = { type: 'none' };
       summary = '';
@@ -477,7 +611,7 @@ export async function POST(request) {
     pushChat(user.id, 'pet', reply, { action: action.type }).catch(() => {});
 
     // 从这一轮里学点记忆：用户明确说了偏好就记下来
-    if (action.type === 'trim_hours') {
+    if (action.type === 'trim_hours' || action.type === 'trim_all') {
       remember(user.id, 'preference', '想要更轻的任务量').catch(() => {});
     } else if (action.type === 'mastered') {
       for (const k of action.keywords || []) {
