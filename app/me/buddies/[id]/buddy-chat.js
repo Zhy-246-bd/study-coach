@@ -20,6 +20,8 @@ export default function BuddyChat({
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [co, setCo] = useState({ coStudy: null, pending: [], outgoing: [] });
+  const [coBusy, setCoBusy] = useState('');
   const boxRef = useRef(null);
   const router = useRouter();
   // 单击要等一会儿，确认不是双击再跳主页
@@ -28,6 +30,44 @@ export default function BuddyChat({
   useEffect(() => {
     boxRef.current?.scrollTo({ top: boxRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages]);
+
+  /** 拉和这个搭子的一起自习状态（发起的邀请 / 收到的邀请 / 进行中） */
+  async function loadCo() {
+    try {
+      const res = await fetch('/api/buddies/me/costudy').then((r) => r.json());
+      if (res && !res.error) {
+        setCo({
+          coStudy: res.coStudy || null,
+          pending: res.pending || [],
+          outgoing: res.outgoing || [],
+        });
+      }
+    } catch {
+      /* 忽略 */
+    }
+  }
+
+  useEffect(() => {
+    loadCo();
+    const timer = setInterval(loadCo, 5000);
+    return () => clearInterval(timer);
+  }, []);
+
+  /** 回应 / 结束 / 取消一起自习邀请 */
+  async function coAction(action, inviteId) {
+    if (coBusy) return;
+    setCoBusy(action);
+    setError('');
+    try {
+      const body = action === 'invite' ? { action } : { action, inviteId };
+      await postJSON(`/api/buddies/${buddyId}/costudy`, body);
+      await loadCo();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setCoBusy('');
+    }
+  }
 
   // 每 4 秒拉一次新消息
   useEffect(() => {
@@ -98,8 +138,67 @@ export default function BuddyChat({
     nudge('poke');
   }
 
+  const active = co.coStudy;
+  const activeForThis = active && (active.from_id === buddyId || active.to_id === buddyId);
+  const incoming = (co.pending || []).find((p) => p.fromId === buddyId);
+  const outgoing = (co.outgoing || []).find((o) => o.toId === buddyId);
+
   return (
     <div className="chat">
+      {(activeForThis || incoming || outgoing) && (
+        <div className="chat-costudy">
+          {activeForThis && (
+            <div className="costudy-row">
+              <span className="pt-main">正在和 {buddyName} 一起自习</span>
+              <button
+                className="nudge-btn"
+                type="button"
+                disabled={!!coBusy}
+                onClick={() => coAction('end', active.id)}
+              >
+                {coBusy === 'end' ? '…' : '结束'}
+              </button>
+            </div>
+          )}
+          {incoming && (
+            <div className="costudy-row">
+              <span className="pt-main">{buddyName} 邀请你一起自习</span>
+              <button
+                className="nudge-btn"
+                type="button"
+                disabled={!!coBusy}
+                onClick={() => coAction('decline', incoming.id)}
+              >
+                婉拒
+              </button>
+              <button
+                className="nudge-btn solid"
+                type="button"
+                disabled={!!coBusy}
+                onClick={() => coAction('accept', incoming.id)}
+              >
+                {coBusy === 'accept' ? '…' : '接受'}
+              </button>
+            </div>
+          )}
+          {outgoing && (
+            <div className="costudy-row">
+              <span className="pt-quiet">已邀请 {buddyName} 一起自习，等对方回应</span>
+              <button className="nudge-btn" type="button" disabled={!!coBusy} onClick={loadCo}>
+                刷新
+              </button>
+              <button
+                className="nudge-btn"
+                type="button"
+                disabled={!!coBusy}
+                onClick={() => coAction('cancel', outgoing.id)}
+              >
+                {coBusy === 'cancel' ? '…' : '取消邀请'}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       <div className="chat-box buddy-thread" ref={boxRef}>
         {messages.length === 0 && (
           <p className="buddy-empty">还没聊过。点对方头像看主页，双击头像拍一拍。</p>

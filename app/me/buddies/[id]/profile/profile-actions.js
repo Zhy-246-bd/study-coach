@@ -85,7 +85,9 @@ export default function BuddyProfileActions({ buddy, week }) {
             ? '已开始一起自习'
             : action === 'decline'
               ? '已婉拒'
-              : '共同自习结束',
+              : action === 'cancel'
+                ? '已取消邀请'
+                : '共同自习结束',
       );
       await loadCo();
     } catch (err) {
@@ -242,7 +244,17 @@ export default function BuddyProfileActions({ buddy, week }) {
               </button>
             </>
           ) : outgoing ? (
-            <span className="pt-quiet">已邀请一起自习，等对方回应</span>
+            <>
+              <span className="pt-quiet">已邀请一起自习，等对方回应</span>
+              <button
+                type="button"
+                className="nudge-btn"
+                disabled={!!coBusy}
+                onClick={() => coAction('cancel', outgoing.id)}
+              >
+                {coBusy === 'cancel' ? '…' : '取消邀请'}
+              </button>
+            </>
           ) : (
             <button
               type="button"

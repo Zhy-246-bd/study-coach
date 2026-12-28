@@ -6098,6 +6098,18 @@ button.primary {
 .costudy-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .costudy-row .pt-main { flex: 1; min-width: 0; }
 
+/* 聊天里的“一起自习”状态条 */
+.chat-costudy {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 6px 12px 8px;
+  margin-bottom: 10px;
+}
+.chat-costudy .costudy-row { margin-top: 4px; }
+.chat-costudy .pt-main,
+.chat-costudy .pt-quiet { flex: 1; min-width: 0; }
+
 
 /* ---------- 计划详情编辑 ---------- */
 .title-edit-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

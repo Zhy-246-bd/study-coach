@@ -154,10 +154,8 @@ fun BuddiesScreen(
         if (cs != null) {
             val active = cs.optJSONObject("coStudy")
             val pending = cs.optJSONArray("pending")
-            val outgoing = cs.optJSONArray("outgoing")
             val hasAny = active != null ||
-                (pending != null && pending.length() > 0) ||
-                (outgoing != null && outgoing.length() > 0)
+                (pending != null && pending.length() > 0)
             if (hasAny) {
                 item {
                     Card(
@@ -183,17 +181,6 @@ fun BuddiesScreen(
                                             Text("${o.optString("name").ifBlank { "搭子" }} 邀请你一起自习", fontSize = 14.sp, modifier = Modifier.weight(1f))
                                             TextButton(onClick = { vm.respondCoStudy(o.optString("fromId"), o.optString("id"), false) }) { Text("婉拒") }
                                             Button(onClick = { vm.respondCoStudy(o.optString("fromId"), o.optString("id"), true) }) { Text("接受") }
-                                        }
-                                    }
-                                }
-                            }
-                            if (outgoing != null) {
-                                for (i in 0 until outgoing.length()) {
-                                    val o = outgoing.optJSONObject(i)
-                                    if (o != null) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text("已邀请 ${o.optString("name").ifBlank { "搭子" }} 一起自习，等对方回应", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                                            TextButton(onClick = { vm.loadCoStudy() }) { Text("刷新") }
                                         }
                                     }
                                 }

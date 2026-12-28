@@ -43,7 +43,9 @@ export default function CoStudyBar({ meId, names = {} }) {
             ? '已婉拒'
             : action === 'end'
               ? '共同自习结束'
-              : '已邀请',
+              : action === 'cancel'
+                ? '已取消邀请'
+                : '已邀请',
       );
       await load();
     } catch (err) {
@@ -56,8 +58,7 @@ export default function CoStudyBar({ meId, names = {} }) {
   if (!data) return null;
   const active = data.coStudy;
   const pending = data.pending || [];
-  const outgoing = data.outgoing || [];
-  if (!active && pending.length === 0 && outgoing.length === 0) return null;
+  if (!active && pending.length === 0) return null;
 
   const activeOther = active ? (active.from_id === meId ? active.to_id : active.from_id) : '';
 
@@ -96,11 +97,6 @@ export default function CoStudyBar({ meId, names = {} }) {
           >
             接受
           </button>
-        </div>
-      ))}
-      {outgoing.map((o) => (
-        <div className="costudy-row" key={o.id}>
-          <span className="pt-quiet">已邀请 {o.name} 一起自习，等对方回应</span>
         </div>
       ))}
       {msg && <p className="buddy-msg">{msg}</p>}

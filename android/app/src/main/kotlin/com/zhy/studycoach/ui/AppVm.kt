@@ -979,6 +979,19 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 取消自己发出的、对方还没回应的共同自习邀请 */
+    fun cancelCoStudy(userId: String, inviteId: String) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { remote.cancelCoStudy(userId, inviteId) }
+                toastMsg = "已取消邀请"
+                loadCoStudy()
+            } catch (e: Exception) {
+                toastMsg = e.message ?: "取消失败"
+            }
+        }
+    }
+
     /** 我的搭子码（6 位）；空 = 还没拉到 */
     val myBuddyCode: String get() = buddies.code
 

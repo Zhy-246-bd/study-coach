@@ -370,6 +370,15 @@ class Remote(private val context: Context) {
         )
     }
 
+    /** 取消自己发出的、对方还没回应的共同自习邀请 */
+    suspend fun cancelCoStudy(userId: String, inviteId: String): JSONObject = withContext(Dispatchers.IO) {
+        request(
+            "/api/buddies/$userId/costudy",
+            "POST",
+            JSONObject().put("action", "cancel").put("inviteId", inviteId).toString(),
+        )
+    }
+
     /** 当前共同自习状态 */
     suspend fun activeCoStudy(): JSONObject = withContext(Dispatchers.IO) {
         request("/api/buddies/me/costudy")

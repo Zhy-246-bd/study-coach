@@ -26,6 +26,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,6 +65,27 @@ fun ChatScreen(
     val peerAvatar = peer?.avatar.orEmpty()
     val myName = vm.profile?.displayName?.ifBlank { "我" } ?: "我"
     val myAvatar = vm.profile?.avatar.orEmpty()
+
+    // ---- 和这个搭子的一起自习状态：进行中 / 对方邀请我 / 我发出的邀请 ----
+    val cs = vm.coStudyHome
+    val activeCs = cs?.optJSONObject("coStudy")
+    val activeId = activeCs?.optString("id").orEmpty()
+    val activeForThis = activeCs != null &&
+        (activeCs.optString("from_id") == peerUserId || activeCs.optString("to_id") == peerUserId)
+    var incomingStudyId = ""
+    cs?.optJSONArray("pending")?.let { arr ->
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (o.optString("fromId") == peerUserId) incomingStudyId = o.optString("id")
+        }
+    }
+    var outgoingStudyId = ""
+    cs?.optJSONArray("outgoing")?.let { arr ->
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (o.optString("toId") == peerUserId) outgoingStudyId = o.optString("id")
+        }
+    }
 
     var draft by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -113,12 +135,79 @@ fun ChatScreen(
                     )
                 }
             }
-            TextButton(
-                onClick = { if (peerUserId.isNotBlank()) vm.inviteCoStudy(peerUserId) },
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
-            ) { Text("一起学", fontSize = 13.sp) }
+            if (!activeForThis && incomingStudyId.isBlank() && outgoingStudyId.isBlank()) {
+                TextButton(
+                    onClick = { if (peerUserId.isNotBlank()) vm.inviteCoStudy(peerUserId) },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
+                ) { Text("一起学", fontSize = 13.sp) }
+            }
         }
         HorizontalDivider()
+
+        // ---------- 和这个搭子的一起自习状态（邀请发出后可取消） ----------
+        if (activeForThis || incomingStudyId.isNotBlank() || outgoingStudyId.isNotBlank()) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Column(
+                    Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (activeForThis) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "正在和 $peerName 一起自习",
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = {
+                                if (peerUserId.isNotBlank() && activeId.isNotBlank()) {
+                                    vm.endCoStudy(peerUserId, activeId)
+                                }
+                            }) { Text("结束") }
+                        }
+                    }
+                    if (incomingStudyId.isNotBlank()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "$peerName 邀请你一起自习",
+                                fontSize = 14.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = {
+                                if (peerUserId.isNotBlank()) {
+                                    vm.respondCoStudy(peerUserId, incomingStudyId, false)
+                                }
+                            }) { Text("婉拒") }
+                            TextButton(onClick = {
+                                if (peerUserId.isNotBlank()) {
+                                    vm.respondCoStudy(peerUserId, incomingStudyId, true)
+                                }
+                            }) { Text("接受", color = MaterialTheme.colorScheme.primary) }
+                        }
+                    }
+                    if (outgoingStudyId.isNotBlank()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "已邀请 $peerName 一起自习，等对方回应",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { vm.loadCoStudy() }) { Text("刷新") }
+                            TextButton(onClick = {
+                                if (peerUserId.isNotBlank()) {
+                                    vm.cancelCoStudy(peerUserId, outgoingStudyId)
+                                }
+                            }) { Text("取消邀请", color = MaterialTheme.colorScheme.error) }
+                        }
+                    }
+                }
+            }
+        }
 
         // ---------- 消息区 ----------
         Box(Modifier.weight(1f).fillMaxWidth()) {

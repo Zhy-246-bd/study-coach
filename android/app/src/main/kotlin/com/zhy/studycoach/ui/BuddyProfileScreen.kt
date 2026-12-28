@@ -210,7 +210,7 @@ fun BuddyProfileScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = { vm.loadCoStudy() }) { Text("刷新") }
+                        TextButton(onClick = { vm.cancelCoStudy(userId, outgoingId) }) { Text("取消邀请") }
                     }
                 } else {
                     Button(
