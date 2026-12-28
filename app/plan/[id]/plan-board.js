@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { postJSON } from '@/lib/fetcher';
+import { postJSON, deleteJSON } from '@/lib/fetcher';
 import ScheduleInfo from './schedule-info';
 
 const LABEL = {
@@ -97,6 +97,8 @@ export default function PlanBoard({ planId, plan: rawPlan, initialCheckins, init
     } catch { /* 忽略 */ }
   }, []);
   const [applyError, setApplyError] = useState('');
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(plan.goal.title || '');
 
   // ---- 每天学多久的建议 ----
   const [suggest, setSuggest] = useState(null);
@@ -279,11 +281,127 @@ export default function PlanBoard({ planId, plan: rawPlan, initialCheckins, init
     }
   }
 
+  async function saveTitle() {
+    const title = titleDraft.trim();
+    if (!title) return;
+    try {
+      await postJSON(`/api/plans/${planId}/meta`, { title });
+      window.location.reload();
+    } catch (err) {
+      setApplyError(err.message);
+    }
+  }
+
+  async function removePlan() {
+    const ok = window.confirm(`删除「${plan.goal.title}」？计划里的打卡记录也会一起删掉，删了不能恢复。`);
+    if (!ok) return;
+    try {
+      await deleteJSON('/api/plans', { ids: [planId] });
+      window.location.href = '/plans';
+    } catch (err) {
+      setApplyError(err.message);
+    }
+  }
+
+  async function addTask(day) {
+    const content = window.prompt(`给 ${day.date} 加一项任务，内容：`);
+    if (content === null || !content.trim()) return;
+    const hoursText = window.prompt('预计时长（小时，0.1–8）', '0.5');
+    if (hoursText === null) return;
+    const hours = Number(hoursText);
+    if (!Number.isFinite(hours) || hours < 0.1 || hours > 8) {
+      setApplyError('时长要在 0.1–8 小时之间');
+      return;
+    }
+    try {
+      await postJSON(`/api/plans/${planId}/tasks`, {
+        action: 'add',
+        date: day.date,
+        content: content.trim(),
+        hours,
+      });
+      window.location.reload();
+    } catch (err) {
+      setApplyError(err.message);
+    }
+  }
+
+  async function editTask(day, index, task) {
+    const content = window.prompt('任务内容', task.content || '');
+    if (content === null) return;
+    const hoursText = window.prompt('预计时长（小时，0.1–8）', String(task.estimated_hours ?? 0.5));
+    if (hoursText === null) return;
+    const hours = Number(hoursText);
+    if (!content.trim()) {
+      setApplyError('任务内容不能为空');
+      return;
+    }
+    if (!Number.isFinite(hours) || hours < 0.1 || hours > 8) {
+      setApplyError('时长要在 0.1–8 小时之间');
+      return;
+    }
+    try {
+      await postJSON(`/api/plans/${planId}/tasks`, {
+        action: 'update',
+        date: day.date,
+        taskIndex: index,
+        content: content.trim(),
+        hours,
+      });
+      window.location.reload();
+    } catch (err) {
+      setApplyError(err.message);
+    }
+  }
+
+  async function deleteTask(day, index, task) {
+    const ok = window.confirm(`删除任务「${task.content}」？这项的打卡记录也会一起删掉。`);
+    if (!ok) return;
+    try {
+      await postJSON(`/api/plans/${planId}/tasks`, {
+        action: 'delete',
+        date: day.date,
+        taskIndex: index,
+      });
+      window.location.reload();
+    } catch (err) {
+      setApplyError(err.message);
+    }
+  }
+
   return (
     <div className="wrap">
       <header className="head">
         <Link className="back" href="/">← 返回</Link>
-        <h1>{plan.goal.title}</h1>
+        {editingTitle ? (
+          <div className="title-edit-row">
+            <input
+              value={titleDraft}
+              onChange={(e) => setTitleDraft(e.target.value.slice(0, 40))}
+              placeholder="计划标题"
+            />
+            <button type="button" className="primary" onClick={saveTitle} disabled={!titleDraft.trim()}>
+              保存
+            </button>
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => {
+                setEditingTitle(false);
+                setTitleDraft(plan.goal.title || '');
+              }}
+            >
+              取消
+            </button>
+          </div>
+        ) : (
+          <div className="title-edit-row">
+            <h1>{plan.goal.title}</h1>
+            <button type="button" className="btn-ghost" onClick={() => setEditingTitle(true)}>
+              改标题
+            </button>
+          </div>
+        )}
         <p className="sub">
           {plan.goal.start_date} 起 · {plan.goal.total_days} 天 · {plan.available_days} 个学习日
           <br />
@@ -478,12 +596,21 @@ export default function PlanBoard({ planId, plan: rawPlan, initialCheckins, init
             marks={marks}
             pending={pending}
             onCycle={cycle}
+            onAddTask={addTask}
+            onEditTask={editTask}
+            onDeleteTask={deleteTask}
           />
         ))}
       </div>
 
+      <div style={{ marginTop: '16px' }}>
+        <button type="button" className="plan-danger" onClick={removePlan}>
+          删除这份计划
+        </button>
+      </div>
+
       <p className="muted" style={{ marginTop: '20px' }}>
-        点任务前的按钮：未做 ⇄ 完成。想改每天学多久，用上面的「每天学多久」。</p>
+        点任务前的按钮：未做 ⇄ 完成；每项右边可以改/删，每天下面可以加任务。想改每天学多久，用上面的「每天学多久」。</p>
     </div>
   );
 }
@@ -621,7 +748,7 @@ function ReportBody({ data }) {
 }
 
 
-function DayCard({ day, marks, pending, onCycle }) {
+function DayCard({ day, marks, pending, onCycle, onAddTask, onEditTask, onDeleteTask }) {
   if (day.disabled) {
     return (
       <div className="day day--off">
@@ -658,9 +785,14 @@ function DayCard({ day, marks, pending, onCycle }) {
             </button>
             <span className="content">{t.content}</span>
             <span className="hrs">{t.estimated_hours}h</span>
+            <button type="button" className="task-mini" onClick={() => onEditTask(day, i, t)}>改</button>
+            <button type="button" className="task-mini danger" onClick={() => onDeleteTask(day, i, t)}>删</button>
           </div>
         );
       })}
+      <button type="button" className="task-add" onClick={() => onAddTask(day)}>
+        ＋ 添加任务
+      </button>
     </div>
   );
 }

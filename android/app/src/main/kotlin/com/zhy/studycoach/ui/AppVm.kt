@@ -1445,6 +1445,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 remote.applyLoad(planId, load)
+                // 云端改完后拉一次，手机里的日程立刻按新的量更新
+                withContext(Dispatchers.IO) { runCatching { syncer.sync() } }
+                refresh()
                 onDone(true)
             } catch (e: Exception) {
                 loadApplyError = e.message ?: "调整失败"
@@ -1455,6 +1458,53 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /* ---------------- 计划内容编辑（任务增删改 / 改标题） ---------------- */
+
+    var taskSaving by mutableStateOf(false)
+        private set
+    var taskError by mutableStateOf<String?>(null)
+
+    private fun runPlanEdit(block: suspend () -> Unit, onDone: (Boolean) -> Unit) {
+        if (taskSaving) return
+        taskSaving = true
+        taskError = null
+        viewModelScope.launch {
+            try {
+                block()
+                withContext(Dispatchers.IO) { runCatching { syncer.sync() } }
+                refresh()
+                onDone(true)
+            } catch (e: Exception) {
+                taskError = e.message ?: "保存失败"
+                onDone(false)
+            } finally {
+                taskSaving = false
+            }
+        }
+    }
+
+    fun addPlanTask(planId: String, date: String, content: String, hours: Double, onDone: (Boolean) -> Unit = {}) {
+        runPlanEdit({ remote.addPlanTask(planId, date, content, hours) }, onDone)
+    }
+
+    fun updatePlanTask(
+        planId: String,
+        date: String,
+        taskIndex: Int,
+        content: String,
+        hours: Double,
+        onDone: (Boolean) -> Unit = {},
+    ) {
+        runPlanEdit({ remote.updatePlanTask(planId, date, taskIndex, content, hours) }, onDone)
+    }
+
+    fun deletePlanTask(planId: String, date: String, taskIndex: Int, onDone: (Boolean) -> Unit = {}) {
+        runPlanEdit({ remote.deletePlanTask(planId, date, taskIndex) }, onDone)
+    }
+
+    fun updatePlanTitle(planId: String, title: String, onDone: (Boolean) -> Unit = {}) {
+        runPlanEdit({ remote.updatePlanTitle(planId, title) }, onDone)
+    }
     /**
      * 拉卷卷状态。
      * 网络不通时退回本地数据算一个，保证页面永远有内容可看。

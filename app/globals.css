@@ -6097,3 +6097,51 @@ button.primary {
 .costudy-card { padding: 12px 14px; margin-top: 12px; }
 .costudy-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .costudy-row .pt-main { flex: 1; min-width: 0; }
+
+
+/* ---------- 计划详情编辑 ---------- */
+.title-edit-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.title-edit-row h1 { margin: 0; flex: 1; min-width: 0; }
+.title-edit-row input {
+  flex: 1;
+  min-width: 160px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 0.5px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 16px;
+}
+.task-mini {
+  border: 0.5px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  border-radius: 999px;
+  padding: 2px 8px;
+  cursor: pointer;
+  flex: none;
+}
+.task-mini.danger { color: var(--danger); }
+.task-add {
+  display: block;
+  margin-top: 8px;
+  border: 0.5px dashed var(--line);
+  background: transparent;
+  color: var(--accent);
+  font-size: 12.5px;
+  border-radius: 10px;
+  padding: 7px 10px;
+  width: 100%;
+  cursor: pointer;
+  text-align: center;
+}
+.plan-danger {
+  border: 0.5px solid var(--line);
+  background: transparent;
+  color: var(--danger);
+  font-size: 13px;
+  border-radius: 999px;
+  padding: 8px 16px;
+  cursor: pointer;
+}

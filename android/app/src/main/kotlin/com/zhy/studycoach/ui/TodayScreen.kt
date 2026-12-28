@@ -42,27 +42,39 @@ fun TodayScreen(
 ) {
     @Suppress("UNUSED_VARIABLE") val bump = vm.version
     val today = Store.today()
+    // 正在看哪一天（默认今天；点日历可以切到别的日期）
+    var selectedDate by remember { mutableStateOf(today) }
 
     data class Group(val planId: String, val title: String, val tasks: List<Task>, val marks: Map<String, String>)
 
     // 用 remember(bump) 包一层：activePlans 是派生的 getter，
     // Compose 不会主动观察它——不包的话云端同步后界面还停在空状态。
-    val groups = remember(bump) {
+    val groups = remember(bump, selectedDate) {
         vm.activePlans.mapNotNull { p ->
-            val ts = vm.store.tasksOn(p, today)
+            val ts = vm.store.tasksOn(p, selectedDate)
             if (ts.isEmpty()) null else Group(p.id, p.title, ts, vm.store.marks(p.id))
         }
     }
 
     val allTasks = groups.flatMap { g -> g.tasks.map { g to it } }
     val total = allTasks.size
-    val done = allTasks.count { (g, t) -> g.marks["$today#${t.index}"] == "done" }
+    val done = allTasks.count { (g, t) -> g.marks["$selectedDate#${t.index}"] == "done" }
     val remaining = total - done
 
-    // 今日计划时长（全部任务预计之和）
+    // 当天计划时长（全部任务预计之和）
     val targetMinutes = (allTasks.sumOf { (_, t) -> t.hours } * 60).toInt()
-    // 今日实际投入（统一口径：任务实耗 + 自由自习）
-    val actualMinutes = remember(bump, total) { vm.todayMinutes() }
+    // 当天实际投入（统一口径：任务实耗 + 自由自习）
+    val actualMinutes = remember(bump, selectedDate) {
+        val taskMin = vm.activePlans.sumOf { vm.store.actualHoursOn(it, selectedDate) } * 60
+        val freeMin = vm.store.freeStudyMinutesOn(selectedDate)
+        Math.round(taskMin + freeMin).toInt()
+    }
+
+    val isToday = selectedDate == today
+    val selectedTitle = if (isToday) "今天" else run {
+        val p = selectedDate.split("-")
+        if (p.size == 3) "${p[1].toIntOrNull() ?: p[1]} 月 ${p[2].toIntOrNull() ?: p[2]} 日" else selectedDate
+    }
 
 
 
@@ -105,13 +117,13 @@ fun TodayScreen(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "今天",
+                        selectedTitle,
                         fontSize = 26.sp,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = (-0.5).sp,
                     )
                     Text(
-                        formatTodayLabel(today),
+                        formatTodayLabel(selectedDate),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -168,7 +180,7 @@ fun TodayScreen(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "今天投入",
+                                if (isToday) "今天投入" else "当天投入",
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -230,7 +242,7 @@ fun TodayScreen(
         if (groups.isEmpty()) {
             item {
                 Text(
-                    "今天没有安排。可以去「计划」页看看，或者直接开始自由自习。",
+                    if (isToday) "今天没有安排。可以去「计划」页看看，或者直接开始自由自习。" else "这天没有安排。",
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 20.dp),
@@ -238,7 +250,7 @@ fun TodayScreen(
             }
         } else {
             groups.forEach { g ->
-                val gDone = g.tasks.count { g.marks["$today#${it.index}"] == "done" }
+                val gDone = g.tasks.count { g.marks["$selectedDate#${it.index}"] == "done" }
                 item(key = "h-${g.planId}") {
                     Row(
                         Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 4.dp),
@@ -262,12 +274,13 @@ fun TodayScreen(
                     val task = g.tasks[idx]
                     TaskRow(
                         task = task,
-                        checked = g.marks["$today#${task.index}"] == "done",
-                        actualHours = vm.store.actualHoursMap(g.planId)["$today#${task.index}"],
+                        checked = g.marks["$selectedDate#${task.index}"] == "done",
+                        actualHours = vm.store.actualHoursMap(g.planId)["$selectedDate#${task.index}"],
+                        enabled = selectedDate <= today,
                         divider = idx < g.tasks.size - 1,
                         onToggle = { on ->
-                            val actual = vm.store.actualHoursMap(g.planId)["$today#${task.index}"]
-                            vm.checkout(g.planId, today, task.index, actual ?: task.hours, on)
+                            val actual = vm.store.actualHoursMap(g.planId)["$selectedDate#${task.index}"]
+                            vm.checkout(g.planId, selectedDate, task.index, actual ?: task.hours, on)
                         },
                         onStartFocus = { onStartFocus(task, g.title) },
                         onEditHours = { editing = Pair(g.planId, task) },
@@ -276,17 +289,27 @@ fun TodayScreen(
             }
         }
 
+        /* ---------- 日历：放最下面 ---------- */
+        item {
+            Spacer(Modifier.height(18.dp))
+            MonthCalendarCard(
+                vm = vm,
+                selected = selectedDate,
+                today = today,
+                onPick = { selectedDate = it },
+            )
+        }
     }
 
     // 改实际用时：只改这条打卡的时长，不影响任务预计时长
     editing?.let { (planId, task) ->
-        val current = vm.store.actualHoursMap(planId)["$today#${task.index}"]
+        val current = vm.store.actualHoursMap(planId)["$selectedDate#${task.index}"]
         EditHoursDialog(
             taskContent = task.content,
             initial = current ?: task.hours,
             onDismiss = { editing = null },
             onConfirm = { h ->
-                vm.checkout(planId, today, task.index, h, true)
+                vm.checkout(planId, selectedDate, task.index, h, true)
                 editing = null
             },
         )
@@ -300,6 +323,7 @@ private fun TaskRow(
     task: Task,
     checked: Boolean,
     actualHours: Double?,
+    enabled: Boolean = true,
     divider: Boolean,
     onToggle: (Boolean) -> Unit,
     onStartFocus: () -> Unit,
@@ -313,7 +337,7 @@ private fun TaskRow(
             Box(
                 Modifier
                     .size(48.dp)
-                    .clickable { onToggle(!checked) },
+                    .clickable(enabled = enabled) { onToggle(!checked) },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
@@ -335,7 +359,7 @@ private fun TaskRow(
             Spacer(Modifier.width(12.dp))
 
             Column(
-                Modifier.weight(1f).clickable {
+                Modifier.weight(1f).clickable(enabled = enabled) {
                     if (checked) onEditHours() else onStartFocus()
                 },
             ) {
@@ -374,6 +398,7 @@ private fun TaskRow(
 
             IconButton(
                 onClick = onStartFocus,
+                enabled = enabled,
                 modifier = Modifier.size(48.dp),
             ) {
                 Text(

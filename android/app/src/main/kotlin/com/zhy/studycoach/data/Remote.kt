@@ -460,6 +460,51 @@ class Remote(private val context: Context) {
         request("/api/plans/$planId/apply", "POST", body)
     }
 
+    /** 给某天添加一项任务 */
+    suspend fun addPlanTask(planId: String, date: String, content: String, hours: Double) = withContext(Dispatchers.IO) {
+        val body = JSONObject().apply {
+            put("action", "add")
+            put("date", date)
+            put("content", content)
+            put("hours", hours)
+        }.toString()
+        request("/api/plans/$planId/tasks", "POST", body)
+    }
+
+    /** 修改某天某项任务的文字/时长 */
+    suspend fun updatePlanTask(
+        planId: String,
+        date: String,
+        taskIndex: Int,
+        content: String,
+        hours: Double,
+    ) = withContext(Dispatchers.IO) {
+        val body = JSONObject().apply {
+            put("action", "update")
+            put("date", date)
+            put("taskIndex", taskIndex)
+            put("content", content)
+            put("hours", hours)
+        }.toString()
+        request("/api/plans/$planId/tasks", "POST", body)
+    }
+
+    /** 删除某天某项任务 */
+    suspend fun deletePlanTask(planId: String, date: String, taskIndex: Int) = withContext(Dispatchers.IO) {
+        val body = JSONObject().apply {
+            put("action", "delete")
+            put("date", date)
+            put("taskIndex", taskIndex)
+        }.toString()
+        request("/api/plans/$planId/tasks", "POST", body)
+    }
+
+    /** 修改计划标题 */
+    suspend fun updatePlanTitle(planId: String, title: String) = withContext(Dispatchers.IO) {
+        val body = JSONObject().apply { put("title", title) }.toString()
+        request("/api/plans/$planId/meta", "POST", body)
+    }
+
     /* ---------------- 云端同步 ---------------- */
 
     /**
