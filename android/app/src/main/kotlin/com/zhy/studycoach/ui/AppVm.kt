@@ -1573,11 +1573,11 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 val p = remote.fetchProfile()
                 profile = p
                 if (p.id.isNotBlank()) remote.myUserId = p.id
-                // 云端昵称优先，没有就用本地设置过的
-                p.nickname.takeIf { it.isNotBlank() }?.let {
-                    nickname = it
-                    store.setSetting("nickname", it)
-                }
+                // 以云端资料为准；新账号没设昵称时用用户名（手机号），
+                // 不能沿用本地上一个账号留下的昵称
+                val name = p.nickname.takeIf { it.isNotBlank() } ?: p.username.ifBlank { "同学" }
+                nickname = name
+                store.setSetting("nickname", name)
             } catch (e: Exception) {
                 profileError = e.message ?: "资料加载失败"
             } finally {
