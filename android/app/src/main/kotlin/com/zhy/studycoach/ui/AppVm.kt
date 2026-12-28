@@ -379,7 +379,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             remindTime = store.getSetting("set_remind_time", d.remindTime).ifBlank { d.remindTime },
             focusMinutes = store.getSetting("set_focus_minutes", d.focusMinutes.toString()).toIntOrNull() ?: d.focusMinutes,
             breakMinutes = store.getSetting("set_break_minutes", d.breakMinutes.toString()).toIntOrNull() ?: d.breakMinutes,
-            theme = store.getSetting("set_theme", d.theme).ifBlank { d.theme },
+            theme = store.getSetting("set_theme", d.theme).ifBlank { d.theme }
+                .let { if (it == "dark") "dark" else "light" },
             showTask = store.getSetting("set_show_task", if (d.showTask) "1" else "0") == "1",
             showStatus = store.getSetting("set_show_status", if (d.showStatus) "1" else "0") == "1",
             showHours = store.getSetting("set_show_hours", if (d.showHours) "1" else "0") == "1",
@@ -810,6 +811,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     var busyBuddyId by mutableStateOf<String?>(null)
         private set
 
+    // 搭子页每次切进来都会触发加载；短时间内不重复打接口，避免每次都转圈
+    private var buddiesFetchedAt = 0L
+
 
     init {
         // 先读本地缓存，界面立刻有内容。
@@ -817,14 +821,16 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
-    /** 拉搭子列表 */
-    fun loadBuddies() {
+    /** 拉搭子列表。10 秒内已经拉过就直接用缓存，切页不再每次都等网络 */
+    fun loadBuddies(force: Boolean = false) {
         if (buddiesLoading || !loggedIn) return
+        if (!force && buddiesFetchedAt > 0 && System.currentTimeMillis() - buddiesFetchedAt < 10_000) return
         buddiesLoading = true
         buddiesError = null
         viewModelScope.launch {
             try {
                 buddies = remote.fetchBuddies()
+                buddiesFetchedAt = System.currentTimeMillis()
             } catch (e: Exception) {
                 buddiesError = e.message ?: "搭子列表加载失败"
             } finally {
@@ -844,6 +850,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 toastMsg = msg
                 // 刷新一下，把"发出的邀请"补上
                 buddies = remote.fetchBuddies()
+                buddiesFetchedAt = System.currentTimeMillis()
                 done(true)
             } catch (e: Exception) {
                 buddiesError = e.message ?: "邀请失败"
@@ -864,6 +871,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 remote.decideBuddy(id, action)
                 toastMsg = if (action == "accept") "已同意" else "已拒绝"
                 buddies = remote.fetchBuddies()
+                buddiesFetchedAt = System.currentTimeMillis()
             } catch (e: Exception) {
                 buddiesError = e.message ?: "处理失败"
             } finally {
@@ -880,6 +888,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             try {
                 remote.removeBuddy(id)
                 buddies = remote.fetchBuddies()
+                buddiesFetchedAt = System.currentTimeMillis()
             } catch (e: Exception) {
                 buddiesError = e.message ?: "解除失败"
             } finally {
@@ -897,6 +906,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 remote.cancelInvite(id)
                 toastMsg = "已撤回邀请"
                 buddies = remote.fetchBuddies()
+                buddiesFetchedAt = System.currentTimeMillis()
             } catch (e: Exception) {
                 buddiesError = e.message ?: "撤回失败"
             } finally {
@@ -918,13 +928,17 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         private set
     var coStudyLoading by mutableStateOf(false)
         private set
+    private var coStudyFetchedAt = 0L
 
-    fun loadCoStudy() {
+    /** force=true 用于邀请/回应后或打开聊天，保证状态是最新的 */
+    fun loadCoStudy(force: Boolean = false) {
         if (!loggedIn) return
+        if (!force && coStudyFetchedAt > 0 && System.currentTimeMillis() - coStudyFetchedAt < 10_000) return
         coStudyLoading = true
         viewModelScope.launch {
             try {
                 coStudyHome = withContext(Dispatchers.IO) { remote.fetchCoStudyHome() }
+                coStudyFetchedAt = System.currentTimeMillis()
             } catch (_: Exception) {
                 // 拉不到就保持原样
             } finally {
@@ -957,7 +971,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             try {
                 withContext(Dispatchers.IO) { remote.inviteCoStudy(userId) }
                 toastMsg = "已邀请对方一起自习，等对方回应"
-                loadCoStudy()
+                loadCoStudy(force = true)
             } catch (e: Exception) {
                 toastMsg = e.message ?: "邀请失败"
             }
@@ -971,7 +985,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.IO) { remote.respondCoStudy(userId, inviteId, accept) }
                 toastMsg = if (accept) "已开始共同自习" else "已婉拒"
                 buddies = remote.fetchBuddies()
-                loadCoStudy()
+                buddiesFetchedAt = System.currentTimeMillis()
+                loadCoStudy(force = true)
             } catch (e: Exception) {
                 toastMsg = e.message ?: "操作失败"
             }
@@ -985,7 +1000,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.IO) { remote.endCoStudy(userId, inviteId) }
                 toastMsg = "共同自习结束"
                 buddies = remote.fetchBuddies()
-                loadCoStudy()
+                buddiesFetchedAt = System.currentTimeMillis()
+                loadCoStudy(force = true)
             } catch (e: Exception) {
                 toastMsg = e.message ?: "操作失败"
             }
@@ -998,7 +1014,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             try {
                 withContext(Dispatchers.IO) { remote.cancelCoStudy(userId, inviteId) }
                 toastMsg = "已取消邀请"
-                loadCoStudy()
+                loadCoStudy(force = true)
             } catch (e: Exception) {
                 toastMsg = e.message ?: "取消失败"
             }
@@ -1059,6 +1075,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 }
                 // 我的页里的搭子名字用的是云端快照，改完刷新一下
                 buddies = remote.fetchBuddies()
+                buddiesFetchedAt = System.currentTimeMillis()
                 onDone()
             } catch (e: Exception) {
                 profileSaveError = e.message ?: "保存失败"
@@ -1897,10 +1914,12 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         buddiesLoading = false
         buddiesError = null
         busyBuddyId = null
+        buddiesFetchedAt = 0L
         buddyDetail = null
         buddyDetailLoading = false
         coStudyHome = null
         coStudyLoading = false
+        coStudyFetchedAt = 0L
 
         messages = emptyList()
         chatLoading = false
@@ -1983,8 +2002,6 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 selectedId = null
                 refresh()
                 loadProfile(force = true)
-                loadBuddies()
-                loadCoStudy()
                 loadProfileStats()
                 // 登录后立刻从云端拉计划，用户在网页建的东西这里马上就看得见
                 syncAll(silent = true)
@@ -2009,8 +2026,6 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 selectedId = null
                 refresh()
                 loadProfile(force = true)
-                loadBuddies()
-                loadCoStudy()
                 loadProfileStats()
                 syncAll(silent = true)
             } catch (e: Exception) {

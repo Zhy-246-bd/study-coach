@@ -292,8 +292,7 @@ fun SettingsScreen(
 /** 主题枚举 → 中文标签（设置首页摘要用） */
 private fun themeLabel(key: String): String = when (key) {
     "dark" -> "深色"
-    "light" -> "浅色"
-    else -> "跟随系统"
+    else -> "浅色"
 }
 
 /* ---------------- 小组件 ---------------- */
@@ -399,7 +398,7 @@ private fun SwitchRow(
 
 @Composable
 private fun SegmentedTheme(current: String, onPick: (String) -> Unit) {
-    val options = listOf("light" to "浅色", "dark" to "深色", "system" to "系统")
+    val options = listOf("light" to "浅色", "dark" to "深色")
     Row(
         Modifier
             .clip(RoundedCornerShape(10.dp))

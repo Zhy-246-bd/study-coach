@@ -94,7 +94,7 @@ fun ChatScreen(
     LaunchedEffect(peerUserId) {
         if (peerUserId.isNotBlank()) {
             vm.openChat(peerUserId)
-            vm.loadCoStudy()
+            vm.loadCoStudy(force = true)
         }
     }
 
@@ -197,7 +197,7 @@ fun ChatScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),
                             )
-                            TextButton(onClick = { vm.loadCoStudy() }) { Text("刷新") }
+                            TextButton(onClick = { vm.loadCoStudy(force = true) }) { Text("刷新") }
                             TextButton(onClick = {
                                 if (peerUserId.isNotBlank()) {
                                     vm.cancelCoStudy(peerUserId, outgoingStudyId)

@@ -12,8 +12,8 @@ export default function ThemeBoot() {
   useEffect(() => {
     try {
       const q = new URLSearchParams(location.search).get('theme');
-      const t = q || localStorage.getItem('theme') || 'system';
-      const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+      const t = q || localStorage.getItem('theme') || 'light';
+      const dark = t === 'dark';
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     } catch {
       /* 忽略 */

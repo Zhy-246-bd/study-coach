@@ -49,13 +49,8 @@ private enum class MePage { Root, PetChat, Profile, Buddies, Chat, BuddyProfile,
 
 @Composable
 fun StudyCoachApp(vm: AppVm = viewModel()) {
-    // 外观设置：light / dark / system
-    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
-    val darkTheme = when (vm.settings.theme) {
-        "dark" -> true
-        "light" -> false
-        else -> systemDark
-    }
+    // 外观设置：只分浅色 / 深色，不再跟随系统
+    val darkTheme = vm.settings.theme == "dark"
 
     StudyCoachTheme(darkTheme = darkTheme) {
         if (!vm.loggedIn) {
@@ -77,6 +72,9 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
                 vm.syncAll(silent = true)
                 vm.loadAdvice()
                 vm.pullSettings()
+                // 提前把搭子页数据装好，点进「搭子」时不用再等一轮网络
+                vm.loadBuddies()
+                vm.loadCoStudy()
             }
         }
 

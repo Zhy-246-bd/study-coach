@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 
 const OPTIONS = [
-  { key: 'system', label: '跟随系统' },
   { key: 'light', label: '浅色' },
   { key: 'dark', label: '深色' },
 ];
@@ -15,10 +14,7 @@ const PALETTES = [
 ];
 
 function applyTheme(key) {
-  const dark =
-    key === 'dark' ||
-    (key === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.documentElement.dataset.theme = key === 'dark' ? 'dark' : 'light';
 }
 
 function applyPalette(key) {
@@ -28,24 +24,26 @@ function applyPalette(key) {
 }
 
 export default function SettingsClient() {
-  const [theme, setTheme] = useState('system');
+  const [theme, setTheme] = useState('light');
   const [palette, setPalette] = useState('warm');
 
   useEffect(() => {
-    const saved = localStorage.getItem('theme') || 'system';
+    const raw = localStorage.getItem('theme');
+    // 旧的「跟随系统」统一落到浅色，并写回去避免下次再读
+    const saved = raw === 'dark' ? 'dark' : 'light';
+    if (raw && raw !== saved) {
+      try {
+        localStorage.setItem('theme', saved);
+      } catch {
+        /* 忽略 */
+      }
+    }
     setTheme(saved);
     applyTheme(saved);
 
     const savedPalette = localStorage.getItem('palette') || 'warm';
     setPalette(savedPalette);
     applyPalette(savedPalette);
-
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = () => {
-      if ((localStorage.getItem('theme') || 'system') === 'system') applyTheme('system');
-    };
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
   }, []);
 
   function choose(key) {

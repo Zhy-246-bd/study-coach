@@ -1,7 +1,6 @@
 package com.zhy.studycoach.ui
 
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -36,7 +35,7 @@ private val FOCUS_BGS = listOf(
  *
  * 设计：暖白渐变 + 大号计时数字 + 一行任务信息 + 两个按钮。
  * 浅色背景上用深色文字（对比度足够，见文档「浅色背景文字对比度」）。
- * 深色模式跟随系统。
+ * 背景色由专注页自己的选项决定，不跟随系统。
  */
 @Composable
 fun FocusScreen(
@@ -49,7 +48,6 @@ fun FocusScreen(
 
     var bgKey by remember { mutableStateOf("paper") }
     val bg = FOCUS_BGS.firstOrNull { it.key == bgKey } ?: FOCUS_BGS[0]
-    val dark = isSystemInDarkTheme()
 
     val now = vm.clock
     val elapsedMs = session?.elapsedMs(now) ?: 0L

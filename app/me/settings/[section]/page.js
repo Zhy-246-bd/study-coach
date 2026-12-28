@@ -64,7 +64,6 @@ export default async function SettingsSectionPage({ params }) {
         {section === 'appearance' && (
           <>
             <SettingsClient />
-            <p className="setting-note">跟随系统时，会随手机的深色模式自动切换。</p>
           </>
         )}
 

@@ -1419,26 +1419,6 @@ a.link-btn:active { filter: brightness(0.94); }
   color-scheme: dark;
 }
 
-/* 跟随系统深色：HTML 上没有显式 data-theme 时生效 */
-@media (prefers-color-scheme: dark) {
-  html:not([data-theme]) {
-    --bg: #161a17;
-    --card: #20261f;
-    --ink: #e8ede6;
-    --ink-2: #a9b3a9;
-    --muted: #6e7a6e;
-    --line: #313a32;
-    --accent: #7fb494;
-    --accent-ink: #8fc4a3;
-    --soft: #243428;
-    --warn: #d99254;
-    --ok: #8fc4a3;
-    --shadow: none;
-    color-scheme: dark;
-  }
-}
-
-
 [data-theme='dark'] .tabbar { background: rgba(18, 18, 18, 0.86); }
 [data-theme='dark'] .topnav { background: rgba(18, 18, 18, 0.82); }
 [data-theme='dark'] .field input,

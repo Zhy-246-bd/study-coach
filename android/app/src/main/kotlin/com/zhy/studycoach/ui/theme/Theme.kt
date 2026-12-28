@@ -1,7 +1,6 @@
 package com.zhy.studycoach.ui.theme
 
 import android.app.Activity
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -137,11 +136,11 @@ private val DesignTypography = Typography(
 /**
  * 全局主题。
  *
- * @param darkTheme 跟随系统；用户在设置里手动选的主题由外层传进来
+ * @param darkTheme 用户在设置里选的浅色/深色，由外层传进来；默认浅色
  */
 @Composable
 fun StudyCoachTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val scheme = if (darkTheme) DarkScheme else LightScheme

@@ -19,7 +19,7 @@ data class AppSettings(
     val focusMinutes: Int = 25,
     val breakMinutes: Int = 5,
     // 外观
-    val theme: String = "light",       // light | dark | system
+    val theme: String = "light",       // light | dark
     // 隐私
     val showTask: Boolean = false,
     val showStatus: Boolean = true,
@@ -54,7 +54,7 @@ fun appSettingsFromJson(o: org.json.JSONObject): AppSettings = AppSettings(
     remindTime = o.optString("remind_time", "09:00").ifBlank { "09:00" },
     focusMinutes = o.optInt("focus_minutes", 25),
     breakMinutes = o.optInt("break_minutes", 5),
-    theme = o.optString("theme", "light").ifBlank { "light" },
+    theme = o.optString("theme", "light").let { if (it == "dark") "dark" else "light" },
     showTask = o.optBoolean("show_task", false),
     showStatus = o.optBoolean("show_status", true),
     showHours = o.optBoolean("show_hours", true),

@@ -22,7 +22,7 @@ export default async function SettingsPage() {
   ]);
 
   const budget = Number(settings.daily_budget ?? 3) || 3;
-  const themeLabel = { system: '跟随系统', light: '浅色', dark: '深色' }[settings.theme] || '跟随系统';
+  const themeLabel = { light: '浅色', dark: '深色' }[settings.theme] || '浅色';
   const paletteLabel = { warm: '暖纸', green: '墨绿' }[settings.palette] || '暖纸';
   const fmt = (n) => `${String(n).padStart(2, '0')}:00`;
 

@@ -49,7 +49,7 @@ fun BuddyProfileScreen(
     LaunchedEffect(userId) {
         if (userId.isNotBlank()) {
             vm.openBuddyDetail(userId)
-            vm.loadCoStudy()
+            vm.loadCoStudy(force = true)
         }
     }
 

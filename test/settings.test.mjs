@@ -60,8 +60,8 @@ test('隐私默认：show_task 关，show_status/show_hours 开', () => {
   assert.equal(DEFAULT_SETTINGS.show_hours, true);
 });
 
-test('主题默认跟随系统', () => {
-  assert.equal(DEFAULT_SETTINGS.theme, 'system');
+test('主题默认浅色（不再跟随系统）', () => {
+  assert.equal(DEFAULT_SETTINGS.theme, 'light');
 });
 
 test('专注默认 25 分钟 / 休息 5 分钟', () => {
@@ -77,10 +77,11 @@ test('提醒时间默认 09:00', () => {
 
 section('设置项校验');
 
-test('theme 只接受 light / dark / system', () => {
+test('theme 只接受 light / dark（旧的 system 归一成浅色）', () => {
   assert.equal(normalizeSetting('theme', 'dark').ok, true);
   assert.equal(normalizeSetting('theme', 'light').ok, true);
   assert.equal(normalizeSetting('theme', 'system').ok, true);
+  assert.equal(normalizeSetting('theme', 'system').value, 'light');
   assert.equal(normalizeSetting('theme', 'blue').ok, false);
   assert.equal(normalizeSetting('theme', '').ok, false);
 });
