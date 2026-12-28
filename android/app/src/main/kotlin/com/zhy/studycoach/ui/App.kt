@@ -199,10 +199,12 @@ fun StudyCoachApp(vm: AppVm = viewModel()) {
                     )
                     1 -> {
                         val dp = detailPlan
-                        if (dp != null && vm.plans.any { it.id == dp.id }) {
+                        // 用 vm.plans 里的最新对象：改任务/改标题/同步后旧对象不会变
+                        val fresh = dp?.let { d -> vm.plans.firstOrNull { it.id == d.id } }
+                        if (fresh != null) {
                             Column(Modifier.fillMaxSize()) {
                                 SubPageScaffold("计划详情", onBack = { detailPlan = null }) {
-                                    PlanDetailScreen(vm, dp)
+                                    PlanDetailScreen(vm, fresh)
                                 }
                             }
                         } else {

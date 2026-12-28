@@ -6145,3 +6145,20 @@ button.primary {
   padding: 8px 16px;
   cursor: pointer;
 }
+
+
+/* ---------- 计划详情里的月历 ---------- */
+.plan-cal { margin-top: 4px; }
+.plan-cal .cal-cell {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.plan-cal .cal-cell:hover { background: #f4f2ee; }
+.plan-cal .cal-cell.sel:hover { background: var(--accent); }
+.plan-cal .cal-cell.cal-off { color: var(--muted); opacity: 0.55; }
+.plan-cal .cal-nav { border: 0; background: transparent; cursor: pointer; }
+.plan-cal .cal-today { border: 0; background: transparent; cursor: pointer; }
+.plan-day-toggle { display: flex; justify-content: flex-end; margin: -8px 0 8px; }

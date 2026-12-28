@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto';
 import { getCurrentUser } from '@/lib/auth';
 import { getPlan, getCheckinsInRange } from '@/lib/repo';
 import { todayISO, buildWeekStats, currentWeek } from '@/lib/report';
 import { suggestLoad } from '@/lib/load-advisor';
 import { parseDate, fmtDate, addDays } from '@/lib/dates';
+import { all, run } from '@/lib/db';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -77,6 +79,35 @@ export async function GET(request, { params }) {
       });
     }
 
+    // 同一份数据只让 AI 说一次：否则每次进页面 AI 都可能给出不同建议
+    const sig = createHash('sha1')
+      .update(JSON.stringify({
+        id,
+        today,
+        due,
+        done,
+        rate,
+        daysMissed,
+        daysLeft,
+        currentLoad,
+        planHours,
+        title: plan.goal?.title || record.title || '',
+      }))
+      .digest('hex');
+    const cacheKey = `load_suggest:${id}:${sig}`;
+
+    try {
+      const rows = await all('SELECT value FROM meta WHERE key = ?', [cacheKey]);
+      if (rows.length > 0) {
+        const cached = JSON.parse(rows[0].value);
+        cached.current = { load: currentLoad, hours: planHours };
+        cached.stats = { due, done, rate, daysMissed, daysLeft };
+        return Response.json(cached);
+      }
+    } catch {
+      /* 读缓存失败就现算 */
+    }
+
     const sug = await suggestLoad({
       rate,
       due,
@@ -88,7 +119,7 @@ export async function GET(request, { params }) {
       title: plan.goal?.title || record.title || '',
     });
 
-    return Response.json({
+    const body = {
       enough: true,
       load: sug.load,
       hours: sug.hours,
@@ -96,7 +127,20 @@ export async function GET(request, { params }) {
       byRule: !!sug.byRule,
       current: { load: currentLoad, hours: planHours },
       stats: { due, done, rate, daysMissed, daysLeft },
-    });
+    };
+
+    try {
+      // 同一计划只留最新一条缓存，避免表越积越大
+      await run('DELETE FROM meta WHERE key LIKE ?', [`load_suggest:${id}:%`]);
+      await run(
+        'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+        [cacheKey, JSON.stringify(body)],
+      );
+    } catch {
+      /* 写缓存失败不影响本次结果 */
+    }
+
+    return Response.json(body);
   } catch (err) {
     return Response.json({ error: err?.message || '算不出建议' }, { status: 400 });
   }

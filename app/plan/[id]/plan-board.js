@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { postJSON, deleteJSON } from '@/lib/fetcher';
 import ScheduleInfo from './schedule-info';
+import PlanCalendar from './plan-calendar';
 
 const LABEL = {
   none: '○ 未做',
@@ -69,6 +70,13 @@ export default function PlanBoard({ planId, plan: rawPlan, initialCheckins, init
   });
   const [pending, setPending] = useState('');
   const [error, setError] = useState('');
+  const initialDay = useMemo(() => {
+    const t = todayISO();
+    const has = (plan.days || []).some((d) => d.date === t);
+    return has ? t : plan.days?.[0]?.date || t;
+  }, [plan]);
+  const [selectedDate, setSelectedDate] = useState(initialDay);
+  const [showAllDays, setShowAllDays] = useState(false);
 
   const weeks = Math.max(1, Math.ceil(plan.goal.total_days / 7));
   const [week, setWeek] = useState(() => {
@@ -255,8 +263,8 @@ export default function PlanBoard({ planId, plan: rawPlan, initialCheckins, init
   async function applyAdjustment(factor, load) {
     const ok = window.confirm(
       load
-        ? `把每日任务量设为「${levelName(load)}」？明天起的安排会重排，未来的打卡记录会清除。`
-        : `任务量 ×${factor} 会重排明天之后的计划，并清除未来的打卡记录。继续？`,
+        ? `把每日任务量设为「${levelName(load)}」？今天起的安排会重排，已打卡的天保持不动。`
+        : `任务量 ×${factor} 会重排今天之后的计划，已打卡的天保持不动。继续？`,
     );
     if (!ok) return;
 
@@ -368,6 +376,10 @@ export default function PlanBoard({ planId, plan: rawPlan, initialCheckins, init
       setApplyError(err.message);
     }
   }
+
+  const visibleDays = showAllDays
+    ? plan.days
+    : plan.days.filter((d) => d.date === selectedDate);
 
   return (
     <div className="wrap">
@@ -588,8 +600,24 @@ export default function PlanBoard({ planId, plan: rawPlan, initialCheckins, init
         )}
       </div>
 
+      <PlanCalendar
+        days={plan.days}
+        marks={marks}
+        selected={selectedDate}
+        today={todayISO()}
+        onPick={(d) => setSelectedDate(d)}
+      />
+
+      {plan.days.length > 1 && (
+        <div className="plan-day-toggle">
+          <button type="button" className="btn-ghost" onClick={() => setShowAllDays((v) => !v)}>
+            {showAllDays ? '只看选中的这一天' : `查看全部 ${plan.days.length} 天`}
+          </button>
+        </div>
+      )}
+
       <div className="days">
-        {plan.days.map((day) => (
+        {visibleDays.map((day) => (
           <DayCard
             key={day.date}
             day={day}
@@ -602,6 +630,7 @@ export default function PlanBoard({ planId, plan: rawPlan, initialCheckins, init
           />
         ))}
       </div>
+      {visibleDays.length === 0 && <p className="muted">这天不在这份计划里</p>}
 
       <div style={{ marginTop: '16px' }}>
         <button type="button" className="plan-danger" onClick={removePlan}>

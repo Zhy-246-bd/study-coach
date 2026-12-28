@@ -45,6 +45,8 @@ fun MonthCalendarCard(
     selected: String,
     today: String,
     onPick: (String) -> Unit,
+    /** 传了 planId 就只标这份计划的任务（计划详情页用） */
+    planId: String? = null,
 ) {
     @Suppress("UNUSED_VARIABLE") val bump = vm.version
     var cursor by remember { mutableStateOf(selected.take(7)) }
@@ -59,10 +61,11 @@ fun MonthCalendarCard(
     val cells = (0 until 42).map { start.plusDays(it.toLong()) }
 
     // date → (总任务数, 已完成数)
-    val markMap = remember(bump, cursor) {
+    val markMap = remember(bump, cursor, planId) {
         val dateSet = cells.map { it.toString() }.toSet()
         val out = mutableMapOf<String, Pair<Int, Int>>()
-        for (p in vm.activePlans) {
+        val targets = if (planId != null) vm.plans.filter { it.id == planId } else vm.activePlans
+        for (p in targets) {
             val m = vm.store.marks(p.id)
             for (d in vm.store.days(p)) {
                 if (d.date !in dateSet) continue

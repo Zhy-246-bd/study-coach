@@ -38,7 +38,7 @@ export async function POST(request, { params }) {
 
     const fromDate = typeof body.fromDate === 'string'
       ? body.fromDate
-      : fmtDate(addDays(parseDate(todayISO()), 1));
+      : todayISO();
 
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate)) throw new Error('fromDate 格式应为 YYYY-MM-DD');
     if (fromDate > endDate) throw new Error('计划已经结束，没有需要重排的日子');

@@ -67,10 +67,13 @@ fun PlanDetailScreen(
     // 打开页面就去问一次"每天学多久"的建议
     LaunchedEffect(plan.id) { vm.loadSuggestion(plan.id) }
 
-    // 默认展开今天所在的那一天
-    var expanded by remember(plan.id) {
-        mutableStateOf(days.firstOrNull { it.date == today }?.date ?: days.firstOrNull()?.date)
+    // 默认看今天所在的那一天；今天不在计划里就看第一天
+    val initialDay = remember(plan.id) {
+        days.firstOrNull { it.date == today }?.date ?: days.firstOrNull()?.date ?: today
     }
+    var selectedDate by remember(plan.id) { mutableStateOf(initialDay) }
+    var expanded by remember(plan.id) { mutableStateOf<String?>(initialDay) }
+    var showAllDays by remember(plan.id) { mutableStateOf(false) }
 
     var editingTitle by remember { mutableStateOf(false) }
     var editTask by remember { mutableStateOf<Task?>(null) }
@@ -136,11 +139,38 @@ fun PlanDetailScreen(
 
         item {
             Text(
-                "每天安排（点一天展开，可增删改任务）",
+                "每天安排",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 6.dp),
             )
+        }
+
+        /* ---------- 日历：选一天看这天的安排 ---------- */
+        item {
+            MonthCalendarCard(
+                vm = vm,
+                selected = selectedDate,
+                today = today,
+                onPick = {
+                    selectedDate = it
+                    expanded = it
+                },
+                planId = plan.id,
+            )
+        }
+
+        if (days.size > 1) {
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { showAllDays = !showAllDays }) {
+                        Text(
+                            if (showAllDays) "只看选中的这一天" else "查看全部 ${days.size} 天",
+                            fontSize = 13.sp,
+                        )
+                    }
+                }
+            }
         }
 
         // ---------- 每天学多久：系统建议 + 自己选 ----------
@@ -162,7 +192,23 @@ fun PlanDetailScreen(
             }
         }
 
-        items(days, key = { it.date }) { day ->
+        val selectedDay = days.firstOrNull { it.date == selectedDate }
+        if (!showAllDays && selectedDay == null && days.isNotEmpty()) {
+            item {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("这天不在这份计划里", fontWeight = FontWeight.Medium)
+                        Text(
+                            "计划日期是 ${days.first().date} 到 ${days.last().date}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        val visibleDays = if (showAllDays) days else listOfNotNull(selectedDay)
+        items(visibleDays, key = { it.date }) { day ->
             DayRow(
                 day = day,
                 marks = marks,
